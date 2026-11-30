@@ -101,25 +101,27 @@ const t = copy[language];
           <p id="reservation-charge">{t.charge}</p>
           <ul class="cart-items" data-reservation-items></ul>
           <form method="post" data-reservation-form>
-            <label>{t.form.name}<input name="name" autocomplete="name" maxlength="120" required autofocus /></label>
-            <div class="reservation-fields">
-              <label>{t.form.email}<input name="email" type="email" autocomplete="email" maxlength="254" required /></label>
-              <label>{t.form.phone}<input name="phone" type="tel" autocomplete="tel" maxlength="30" required /></label>
-            </div>
-            <label>{t.form.delivery}
-              <select name="delivery" autocomplete="off">
-                <option value="pickup">{t.form.pickup}</option>
-                <option value="shipping">{t.form.shipping} ({formatPrice(SHIPPING_PRICE, language)})</option>
-              </select>
-            </label>
-            <fieldset class="reservation-address" data-shipping-address hidden disabled>
-              <label>{t.form.address}<input name="street" autocomplete="street-address" maxlength="200" required /></label>
+            <fieldset class="grid gap-3" data-reservation-details>
+              <label>{t.form.name}<input name="name" autocomplete="name" maxlength="120" required autofocus /></label>
               <div class="reservation-fields">
-                <label>{t.form.postalCode}<input name="postalCode" autocomplete="postal-code" inputmode="numeric" pattern="[0-9]{5}" minlength="5" maxlength="5" required /></label>
-                <label>{t.form.city}<input name="city" autocomplete="address-level2" maxlength="100" required /></label>
+                <label>{t.form.email}<input name="email" type="email" autocomplete="email" maxlength="254" required /></label>
+                <label>{t.form.phone}<input name="phone" type="tel" autocomplete="tel" maxlength="30" required /></label>
               </div>
+              <label>{t.form.delivery}
+                <select name="delivery" autocomplete="off">
+                  <option value="pickup">{t.form.pickup}</option>
+                  <option value="shipping">{t.form.shipping} ({formatPrice(SHIPPING_PRICE, language)})</option>
+                </select>
+              </label>
+              <fieldset class="reservation-address" data-shipping-address hidden disabled>
+                <label>{t.form.address}<input name="street" autocomplete="street-address" maxlength="200" required /></label>
+                <div class="reservation-fields">
+                  <label>{t.form.postalCode}<input name="postalCode" autocomplete="postal-code" inputmode="numeric" pattern="[0-9]{5}" minlength="5" maxlength="5" required /></label>
+                  <label>{t.form.city}<input name="city" autocomplete="address-level2" maxlength="100" required /></label>
+                </div>
+              </fieldset>
+              <label>{t.form.notes}<textarea name="notes" rows="2" maxlength="1000"></textarea></label>
             </fieldset>
-            <label>{t.form.notes}<textarea name="notes" rows="2" maxlength="1000"></textarea></label>
             <div class="cart-total flex items-center justify-between gap-4">
               <span>{t.form.total}</span><output data-reservation-total aria-live="polite"></output>
             </div>
@@ -167,6 +169,7 @@ const t = copy[language];
   const reserve = store.querySelector<HTMLButtonElement>('[data-reserve-button]')!;
   const dialog = store.querySelector<HTMLDialogElement>('[data-reservation-dialog]')!;
   const form = dialog.querySelector<HTMLFormElement>('[data-reservation-form]')!;
+  const details = form.querySelector<HTMLFieldSetElement>('[data-reservation-details]')!;
   const submit = dialog.querySelector<HTMLButtonElement>('[data-submit-reservation]')!;
   const close = dialog.querySelector<HTMLButtonElement>('[data-close-reservation]')!;
   const label = dialog.querySelector<HTMLElement>('[data-submit-label]')!;
@@ -325,6 +328,7 @@ const t = copy[language];
     mobileTotal.textContent = total.value;
     reserve.disabled = pending || !cart.size;
     close.disabled = pending;
+    details.disabled = pending;
     submit.disabled = pending || !challengeToken;
     label.textContent = pending ? store.dataset.pending ?? '' : submitLabel;
     renderDelivery();
