@@ -29,6 +29,18 @@ Edit the prices in cents in `src/config/products.ts`. The bundle comparison is c
 
 At `/admin/` you can review reservations, change their status after email verification, and mark them as ordered from the supplier. The supplier totals default to confirmed reservations not yet ordered and never include unverified or cancelled reservations. **Copiar desglose** copies kit totals, piece totals and the breakdown for each reservation code without contact details. Edit kit piece counts in `src/config/kit-pieces.ts`.
 
+## Reservation reminders and new links
+
+A customer can request another link from their verification page, even after expiration. In admin, **Caducadas** shows unverified reservations with expired links; **Reenviar enlace** sends a replacement. Both share a limit of one request every 5 minutes and three in any 24 hours per reservation. Each replacement is for the same reservation and invalidates the previous link. Unverified reservations remain excluded from supplier totals.
+
+Deploy the separate **keychain-reservation-reminders** Worker after applying `0003_reservation_reminders.sql` to Pages' D1 database:
+
+1. In `workers/reminders/wrangler.toml`, use the same real D1 UUID as Pages and set `STOREFRONT_ORIGIN` to the public storefront if it differs from the configured domain. The cron runs hourly (`0 * * * *` UTC) and sends one reminder with a fresh link for reservations still unverified after 24 hours. The Worker has no public route.
+2. Set `RESERVATION_SIGNING_SECRET` (exactly the same as Pages), `RESEND_API_KEY`, and `RESERVATION_FROM_EMAIL` on the Worker with `bunx wrangler secret put <NAME> --config workers/reminders/wrangler.toml`.
+3. Deploy with `bunx wrangler deploy --config workers/reminders/wrangler.toml`. Check the Worker logs to verify reminder delivery. Use a separate Worker and D1 binding for any preview deployment.
+
+To test locally, use the same absolute `--persist-to` path for the local migrations, Pages and the Worker. Start `bunx wrangler dev --config workers/reminders/wrangler.toml --test-scheduled --persist-to <local-d1-path> --port 8793 --var STOREFRONT_ORIGIN:http://127.0.0.1:8788 --var RESERVATION_SIGNING_SECRET:change-this-local-only-signing-secret`, matching your Pages origin and local signing secret. With an unverified reservation at least 24 hours old, call `curl http://127.0.0.1:8793/__scheduled`. Without a local Resend key, the Worker logs the link instead of sending email.
+
 ## OpenPanel analytics
 
 - Set `PUBLIC_OPENPANEL_CLIENT_ID` at build time to the web client ID, if desired. Allow the storefront origin in the OpenPanel web client settings. A client secret is not needed.

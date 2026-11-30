@@ -33,11 +33,15 @@ export async function createConfirmationToken(key: string, expires: number, secr
 }
 
 export async function checkConfirmationToken(token: string, secret: string, now: number) {
+  const claims = await verifyConfirmationSignature(token, secret);
+  return claims && claims.expires > now ? claims : null;
+}
+
+export async function verifyConfirmationSignature(token: string, secret: string) {
   const match = tokenPattern.exec(token);
   if (!match) return null;
   const [, key, expiry, signature] = match;
   const expires = Number(expiry);
-  if (expires <= now) return null;
   const bytes = Uint8Array.from(signature.match(/../g)!, b => Number.parseInt(b, 16));
   const valid = await crypto.subtle.verify('HMAC', await signingKey(secret), bytes, encoder.encode(`reservation:${key}.${expiry}`));
   return valid ? { key, expires } : null;

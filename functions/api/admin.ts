@@ -3,6 +3,7 @@ import { flagPossibleDuplicates, type Reservation } from '../../src/config/reser
 import { adminStatusOptions, statuses, type Status } from '../../src/config/reservation-status';
 import { createSession, endSession, isAuthenticated, passwordMatches, registerLoginAttempt } from '../lib/admin';
 import { json, readJson, sameOrigin, type Env } from '../lib/http';
+import { renewReservationLink } from '../lib/reservation-renewal';
 
 type ReservationRow = Omit<Reservation, 'items' | 'possible_duplicate'> & { items: string };
 
@@ -12,7 +13,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   try {
     if (!await isAuthenticated(request, db, password)) return json({ error: 'unauthorized' }, 401);
     const { results } = await db.prepare(`SELECT id, created_at, language, name, email, phone, delivery, street, postal_code, city,
-      notes, items, subtotal, shipping, status, supplier_ordered, verified_at FROM reservations ORDER BY created_at DESC, id DESC`).all<ReservationRow>();
+      notes, items, subtotal, shipping, status, supplier_ordered, verified_at, verification_expires_at
+      FROM reservations ORDER BY created_at DESC, id DESC`).all<ReservationRow>();
     return json({ reservations: flagPossibleDuplicates(results.map(row => ({ ...row, items: JSON.parse(row.items) as Reservation['items'] }))) });
   } catch {
     console.error('[admin] Could not load reservations.');
@@ -40,8 +42,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     if (data.action === 'logout') return json({ ok: true }, 200, { 'Set-Cookie': await endSession(request, db) });
     if (!await isAuthenticated(request, db, password)) return json({ error: 'unauthorized' }, 401);
     const { id, status, supplierOrdered } = data;
-    if (data.action !== 'update' || typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1
-      || (status === undefined && supplierOrdered === undefined)
+    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) return json({ error: 'invalid' }, 400);
+    if (data.action === 'resend') {
+      const renewed = await renewReservationLink(env, new URL(request.url).origin, { id }, Math.floor(Date.now() / 1000));
+      return renewed ? json({ ok: true, expires: renewed.expires }) : json({ error: 'resend_not_available' }, 409);
+    }
+    if (data.action !== 'update' || (status === undefined && supplierOrdered === undefined)
       || (status !== undefined && (typeof status !== 'string' || !Object.hasOwn(statuses, status)))
       || (supplierOrdered !== undefined && typeof supplierOrdered !== 'boolean')) {
       return json({ error: 'invalid' }, 400);

@@ -6,7 +6,9 @@ import { onRequestPost as adminPost } from '../functions/api/admin';
 import { onRequestGet as openConfirmation, onRequestPost as confirm } from '../functions/api/confirm-reservation';
 import { onRequestPost as reserve } from '../functions/api/reservations';
 import type { Env } from '../functions/lib/http';
+import { renewReservationLink, sendDueReservationReminders } from '../functions/lib/reservation-renewal';
 import { checkConfirmationToken, createConfirmationToken, registerReservationAttempt, verifyTurnstile } from '../functions/lib/reservation-security';
+import { isReservationExpired } from '../src/config/reservations';
 import { adminStatusOptions, verifyEmailStatus } from '../src/config/reservation-status';
 import { reservationSubmitMachine } from '../src/config/reservation-submit';
 
@@ -25,6 +27,7 @@ function database() {
   sql.run(`INSERT INTO reservations (language, name, email, phone, delivery, notes, items, subtotal, shipping)
     VALUES ('en', 'Legacy', 'legacy@example.test', '600000000', 'pickup', '', '[]', 0, 0)`);
   sql.run(readFileSync(new URL('../migrations/0002_verify_reservations.sql', import.meta.url), 'utf8'));
+  sql.run(readFileSync(new URL('../migrations/0003_reservation_reminders.sql', import.meta.url), 'utf8'));
 
   function prepare(query: string) {
     const statement = sql.query(query);
@@ -128,7 +131,113 @@ test('requires a valid challenge and persists one row for concurrent same-key su
   const expiry = now - 1;
   const expired = await createConfirmationToken(key, expiry, secret);
   expect(await checkConfirmationToken(expired, secret, now)).toBeNull();
-  expect((await click(expired)).headers.get('Location')).toBe('/es/reservation/invalid/');
+  const expiredPath = (await click(expired)).headers.get('Location')!;
+  expect(await (await landing(url + expiredPath)).text()).toContain('Enviarme otro enlace');
+  sql.close();
+});
+
+function seedUnverified(sql: Database, reservationKey: string, created: number, expires = created + 48 * 3600) {
+  return Number(sql.run(`INSERT INTO reservations (created_at, language, name, email, phone, delivery, notes, items,
+    subtotal, shipping, idempotency_key, verification_expires_at, email_sent_at)
+    VALUES (?, 'es', 'Example', 'example@example.test', '600000000', 'pickup', '', '[]', 0, 0, ?, ?, 'sent')`,
+    [new Date(created * 1000).toISOString(), reservationKey, expires]).lastInsertRowid);
+}
+
+const mailEnv = {
+  ADMIN_PASSWORD: 'test-admin-only', RESERVATION_SIGNING_SECRET: secret,
+  RESEND_API_KEY: 'synthetic-resend', RESERVATION_FROM_EMAIL: 'reservas@example.test',
+};
+
+test('customer and admin renew the same reservation, share cooldown, and invalidate old links', async () => {
+  const { sql, db } = database();
+  const env = { ...mailEnv, RESERVATIONS_DB: db };
+  const id = seedUnverified(sql, key, now - 100, now + 20);
+  const old = await createConfirmationToken(key, now + 20, secret);
+  const customer = (token: string, action = 'resend') => confirm({
+    request: new Request(url + '/api/confirm-reservation', { method: 'POST', body: new URLSearchParams({ token, lang: 'es', action }) }),
+    env,
+  } as unknown as Parameters<typeof confirm>[0]);
+  const admin = (body: unknown, cookie = '') => adminPost({
+    request: new Request(url + '/api/admin', {
+      method: 'POST', headers: { Origin: url, 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(body),
+    }), env,
+  } as unknown as Parameters<typeof adminPost>[0]);
+  const refresh = { action: 'resend', id };
+  expect((await admin(refresh)).status).toBe(401);
+  const cookie = (await admin({ action: 'login', password: mailEnv.ADMIN_PASSWORD })).headers.get('Set-Cookie')!.split(';')[0];
+  const links: string[] = [];
+  await withFetch(async (_, init) => {
+    const mail = JSON.parse(String(init.body));
+    expect(mail.to).toEqual(['example@example.test']);
+    links.push(mail.text.match(/https:\/\/[^\n ]+/)[0]);
+    return Response.json({ id: 'mail' });
+  }, async () => {
+    const [a, b] = await Promise.all([customer(old), customer(old)]);
+    expect(a.headers.get('Location')).toBe('/es/reservation/link-requested/');
+    expect(b.headers.get('Location')).toBe(a.headers.get('Location'));
+    expect((await customer('fake')).headers.get('Location')).toBe(a.headers.get('Location'));
+    expect(links).toHaveLength(1);
+    expect((await admin(refresh, cookie)).status).toBe(409);
+    expect((await customer(old, 'confirm')).headers.get('Location')).toBe('/es/reservation/invalid/');
+    sql.run('UPDATE reservations SET last_link_renewal_at = ? WHERE id = ?', [now - 310, id]);
+    expect((await admin(refresh, cookie)).status).toBe(200);
+    expect(links).toHaveLength(2);
+    expect(sql.query('SELECT count(*) AS count FROM reservations WHERE idempotency_key = ?').get(key)).toEqual({ count: 1 });
+    const newest = new URL(links[1]).searchParams.get('token')!;
+    expect((await customer(newest, 'confirm')).headers.get('Location')).toBe('/es/reservation/confirmed/');
+    expect((await admin(refresh, cookie)).status).toBe(409);
+  });
+  sql.close();
+});
+
+test('limits renewals to one per five minutes and three per rolling day', async () => {
+  const { sql, db } = database();
+  const env = { ...mailEnv, RESERVATIONS_DB: db };
+  const id = seedUnverified(sql, key, now - 3600);
+  const fetchMail = mock(async () => Response.json({ id: 'mail' }));
+  await withFetch(fetchMail, async () => {
+    const renew = (offset: number) => renewReservationLink(env, url, { id }, now + offset);
+    expect(await renew(0)).not.toBeNull();
+    expect(await renew(299)).toBeNull();
+    expect(await renew(300)).not.toBeNull();
+    expect(await renew(600)).not.toBeNull();
+    expect(await renew(86399)).toBeNull();
+    expect(await renew(86400)).not.toBeNull();
+    expect(fetchMail).toHaveBeenCalledTimes(4);
+  });
+  const expires = { verification_expires_at: now };
+  expect(isReservationExpired({ status: 'sin_verificar', ...expires }, now)).toBe(true);
+  expect(isReservationExpired({ status: 'sin_verificar', ...expires }, now - 1)).toBe(false);
+  expect(isReservationExpired({ status: 'pendiente', ...expires }, now)).toBe(false);
+  sql.close();
+});
+
+test('reminds only due unverified reservations and retries failed delivery without sending twice', async () => {
+  const { sql, db } = database();
+  const env = { ...mailEnv, RESERVATIONS_DB: db };
+  const day = 24 * 3600;
+  const due = seedUnverified(sql, key, now - day);
+  const newer = seedUnverified(sql, '12e45678-e89b-42d3-a456-426614174001', now - day + 1);
+  const confirmed = seedUnverified(sql, '12e45678-e89b-42d3-a456-426614174002', now - day * 2);
+  sql.run("UPDATE reservations SET status = 'pendiente' WHERE id = ?", [confirmed]);
+  const messages: { key: string | null; body: string }[] = [];
+  await withFetch(async (_, init) => {
+    messages.push({ key: new Headers(init.headers).get('Idempotency-Key'), body: String(init.body) });
+    return messages.length === 1 ? new Response(null, { status: 503 }) : Response.json({ id: 'mail' });
+  }, async () => {
+    expect(await sendDueReservationReminders(env, url, now)).toEqual({ sent: 0, failed: 1 });
+    expect(sql.query('SELECT reminder_sent_at, verification_expires_at FROM reservations WHERE id = ?').get(due))
+      .toEqual({ reminder_sent_at: null, verification_expires_at: now + day });
+    sql.run("UPDATE reservations SET status = 'pendiente' WHERE id = ?", [newer]);
+    const second = await Promise.all([sendDueReservationReminders(env, url, now + 3600), sendDueReservationReminders(env, url, now + 3600)]);
+    expect(second.reduce((sum, result) => sum + result.sent, 0)).toBe(1);
+    expect(messages).toHaveLength(2);
+    expect(messages[1]).toEqual(messages[0]);
+    expect(JSON.parse(messages[1].body).subject).toContain('Recordatorio:');
+    expect(sql.query('SELECT reminder_sent_at, verification_expires_at FROM reservations WHERE id = ?').get(due))
+      .toEqual({ reminder_sent_at: expect.any(String), verification_expires_at: now + 2 * day });
+    expect(await sendDueReservationReminders(env, url, now + 7200)).toEqual({ sent: 0, failed: 0 });
+  });
   sql.close();
 });
 

@@ -72,11 +72,13 @@ import { pieceLabels, pieceTypes } from '../config/kit-pieces';
               <select data-verification-filter>
                 <option value="verified">Verificado</option>
                 <option value="unverified">Sin verificar</option>
+                <option value="expired">Caducadas</option>
                 <option value="all">Todos</option>
               </select>
             </label>
           </header>
           <p class="muted result-count" data-count aria-live="polite"></p>
+          <p class="muted result-count" data-renewal-notice tabindex="-1" role="status" hidden></p>
           <p class="muted empty" data-empty hidden>No hay reservas en esta vista.</p>
           <ol data-reservations></ol>
         </section>
@@ -91,7 +93,8 @@ import { pieceLabels, pieceTypes } from '../config/kit-pieces';
             </div>
             <div class="badges">
               <span class="status" data-status></span>
-              <span class="status duplicate" data-duplicate hidden>Posible duplicado</span>
+            <span class="status duplicate" data-duplicate hidden>Posible duplicado</span>
+            <span class="status" data-expired hidden>Caducada</span>
             </div>
           </div>
           <div class="record-details">
@@ -119,6 +122,10 @@ import { pieceLabels, pieceTypes } from '../config/kit-pieces';
             <button class="secondary" type="submit" disabled>Guardar</button>
             <p class="save-result muted" role="status" hidden></p>
           </form>
+          <div class="record-actions" data-renewal hidden>
+            <button class="secondary" type="button" data-resend>Reenviar enlace</button>
+            <p class="save-result muted" data-resend-result role="status" hidden></p>
+          </div>
         </li>
       </template>
     </main>
@@ -130,7 +137,7 @@ import { pieceLabels, pieceTypes } from '../config/kit-pieces';
   import { pieceLabels, pieceTypes } from '../config/kit-pieces';
   import { adminStatusOptions, statuses } from '../config/reservation-status';
   import { supplierBreakdown, supplierCopy } from '../config/supplier';
-  import type { Reservation } from '../config/reservations';
+  import { isReservationExpired, type Reservation } from '../config/reservations';
 
   const find = <T extends HTMLElement = HTMLElement>(selector: string, parent: ParentNode = document) => parent.querySelector<T>(selector)!;
   const login = find<HTMLFormElement>('[data-login]');
@@ -141,6 +148,7 @@ import { pieceLabels, pieceTypes } from '../config/kit-pieces';
   const filter = find<HTMLInputElement>('[data-pending-only]');
   const confirmedOnly = find<HTMLInputElement>('[data-confirmed-only]');
   const verificationFilter = find<HTMLSelectElement>('[data-verification-filter]');
+  const renewalNotice = find('[data-renewal-notice]');
   const copy = find<HTMLButtonElement>('[data-copy]');
   const copyResult = find('[data-copy-result]');
   const list = find('[data-reservations]');
@@ -233,6 +241,44 @@ import { pieceLabels, pieceTypes } from '../config/kit-pieces';
     const save = find<HTMLButtonElement>('button', form);
     const result = find('[role="status"]', form);
     form.hidden = reservation.status === 'sin_verificar';
+    const expiredBadge = find('[data-expired]', node);
+    expiredBadge.hidden = !isReservationExpired(reservation);
+    find('[data-renewal]', node).hidden = reservation.status !== 'sin_verificar';
+    const resend = find<HTMLButtonElement>('[data-resend]', node);
+    const resendResult = find('[data-resend-result]', node);
+    resend.addEventListener('click', async () => {
+      resend.disabled = true;
+      resendResult.hidden = true;
+      renewalNotice.hidden = true;
+      try {
+        const response = await post({ action: 'resend', id: reservation.id });
+        if (response.status === 401) {
+          showLogin(true);
+          showError('Tu sesión ha caducado. Vuelve a entrar.');
+          return;
+        }
+        if (response.status === 409) {
+          resendResult.textContent = 'El enlace no se puede reenviar ahora. Espera unos minutos y recarga la página.';
+          return;
+        }
+        if (!response.ok) throw new Error();
+        const { expires } = await response.json();
+        reservation.verification_expires_at = expires;
+        expiredBadge.hidden = true;
+        resendResult.textContent = 'Enlace reenviado.';
+        if (verificationFilter.value === 'expired') {
+          renderList();
+          renewalNotice.textContent = `Enlace reenviado para la reserva #${reservation.id}.`;
+          renewalNotice.hidden = false;
+          renewalNotice.focus();
+        }
+      } catch {
+        resendResult.textContent = 'No se pudo reenviar el enlace. Inténtalo de nuevo.';
+      } finally {
+        resendResult.hidden = false;
+        resend.disabled = false;
+      }
+    });
     checkbox.checked = !!reservation.supplier_ordered;
     const markStatus = () => {
       status.textContent = statuses[reservation.status];
@@ -290,7 +336,8 @@ import { pieceLabels, pieceTypes } from '../config/kit-pieces';
 
   function renderList() {
     const view = verificationFilter.value;
-    const visible = records.filter(({ status }) => view === 'all' || (status === 'sin_verificar') === (view === 'unverified'));
+    const visible = records.filter(reservation => view === 'expired' ? isReservationExpired(reservation)
+      : view === 'all' || (reservation.status === 'sin_verificar') === (view === 'unverified'));
     list.replaceChildren(...visible.map(renderRecord));
     find('[data-count]').textContent = `${visible.length} ${visible.length === 1 ? 'reserva' : 'reservas'}`;
     find('[data-empty]').hidden = visible.length > 0;
@@ -359,7 +406,10 @@ import { pieceLabels, pieceTypes } from '../config/kit-pieces';
 
   filter.addEventListener('change', renderBreakdown);
   confirmedOnly.addEventListener('change', renderBreakdown);
-  verificationFilter.addEventListener('change', renderList);
+  verificationFilter.addEventListener('change', () => {
+    renewalNotice.hidden = true;
+    renderList();
+  });
   copy.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(copyText);

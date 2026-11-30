@@ -21,7 +21,12 @@ export interface Reservation {
   status: Status;
   supplier_ordered: 0 | 1;
   verified_at: string | null;
+  verification_expires_at: number | null;
   possible_duplicate: boolean;
+}
+
+export function isReservationExpired(reservation: Pick<Reservation, 'status' | 'verification_expires_at'>, now = Date.now() / 1000) {
+  return reservation.status === 'sin_verificar' && reservation.verification_expires_at !== null && reservation.verification_expires_at <= now;
 }
 
 const productIds = new Set<string>(products.map(({ id }) => id));
