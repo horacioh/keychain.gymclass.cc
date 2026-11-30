@@ -3,7 +3,7 @@ import { expect, test, mock } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { createActor, waitFor } from 'xstate';
 import { onRequestPost as adminPost } from '../functions/api/admin';
-import { onRequestGet as confirm } from '../functions/api/confirm-reservation';
+import { onRequestGet as openConfirmation, onRequestPost as confirm } from '../functions/api/confirm-reservation';
 import { onRequestPost as reserve } from '../functions/api/reservations';
 import type { Env } from '../functions/lib/http';
 import { checkConfirmationToken, createConfirmationToken, registerReservationAttempt, verifyTurnstile } from '../functions/lib/reservation-security';
@@ -91,13 +91,34 @@ test('requires a valid challenge and persists one row for concurrent same-key su
   expect(sql.query('SELECT status, verified_at FROM reservations WHERE id = 1').get()).toMatchObject({
     status: 'pendiente', verified_at: expect.any(String),
   });
-  const click = (href: string) => confirm({ request: new Request(href), env } as unknown as Parameters<typeof confirm>[0]);
-  const token = new URL(link).searchParams.get('token')!;
+  const landing = (href: string) => openConfirmation({ request: new Request(href), env } as unknown as Parameters<typeof openConfirmation>[0]);
+  const linkUrl = new URL(link);
+  const token = linkUrl.searchParams.get('token')!;
+  const page = await landing(link);
+  expect(page.status).toBe(200);
+  expect(page.headers.get('Cache-Control')).toBe('private, no-store');
+  expect(page.headers.get('Referrer-Policy')).toBe('no-referrer');
+  const html = await page.text();
+  expect(html).toContain('<form method="post" action="/api/confirm-reservation">');
+  expect(html).toContain(`name="token" value="${token}"`);
+  expect(html).toContain('>Confirmar reserva</button>');
+  linkUrl.searchParams.set('lang', 'en');
+  expect(await (await landing(linkUrl.href)).text()).toContain('>Confirm reservation</button>');
+  expect(sql.query('SELECT status, verified_at FROM reservations WHERE idempotency_key = ?').get(key)).toEqual({
+    status: 'sin_verificar', verified_at: null,
+  });
+
+  const click = (value?: string, href = url + '/api/confirm-reservation') => {
+    const body = new URLSearchParams({ lang: 'es' });
+    if (value !== undefined) body.set('token', value);
+    const request = new Request(href, { method: 'POST', body });
+    return confirm({ request, env } as unknown as Parameters<typeof confirm>[0]);
+  };
   expect(await checkConfirmationToken(token, secret, now)).toMatchObject({ key });
-  const tampered = new URL(link);
-  tampered.searchParams.set('token', token.replace(/.$/, token.endsWith('a') ? 'b' : 'a'));
-  expect((await click(tampered.href)).headers.get('Location')).toBe('/es/reservation/invalid/');
-  const [first, second] = await Promise.all([click(link), click(link)]);
+  const tampered = token.replace(/.$/, token.endsWith('a') ? 'b' : 'a');
+  expect((await click(tampered)).headers.get('Location')).toBe('/es/reservation/invalid/');
+  expect((await click(undefined, link)).headers.get('Location')).toBe('/es/reservation/invalid/');
+  const [first, second] = await Promise.all([click(token), click(token)]);
   expect([first, second].map(response => response.headers.get('Location')).sort()).toEqual([
     '/es/reservation/confirmed/', '/es/reservation/invalid/',
   ]);
@@ -107,6 +128,7 @@ test('requires a valid challenge and persists one row for concurrent same-key su
   const expiry = now - 1;
   const expired = await createConfirmationToken(key, expiry, secret);
   expect(await checkConfirmationToken(expired, secret, now)).toBeNull();
+  expect((await click(expired)).headers.get('Location')).toBe('/es/reservation/invalid/');
   sql.close();
 });
 
