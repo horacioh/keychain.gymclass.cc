@@ -1,1 +1,3 @@
 ADMIN_PASSWORD=change-this-local-only-password
+RESERVATION_SIGNING_SECRET=change-this-local-only-signing-secret
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA

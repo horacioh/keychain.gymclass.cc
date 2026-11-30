@@ -1,4 +1,9 @@
 import type { Language, ProductId } from './products';
+import { kitPieces } from './kit-pieces';
+
+const regular = kitPieces.white;
+const black = kitPieces.black;
+const teacher = kitPieces['black-teacher'];
 
 export const productDescriptions = {
   en: {
@@ -44,6 +49,9 @@ export const copy = {
     cartTitle: 'Your reservation', empty: 'Choose a belt to start your reservation.', total: 'Subtotal before shipping',
     reserve: 'Reserve', pending: 'Sending reservation…', reservationError: 'We couldn’t send your reservation. Check your details and try again.',
     postcodeError: 'Enter a valid postcode in mainland Spain (5 digits).',
+    challengeError: 'The security check didn’t finish. Try again or reload the page.',
+    rateLimitError: 'Too many reservations from this network. Please try again later.',
+    keyConflictError: 'This attempt already contains different details. Edit the form before trying again.',
     priceChanged: 'Prices have changed. Reload the page and review your cart before reserving.',
     deliveryTitle: 'Pickup or shipping', delivery: 'Choose free hand delivery at the academy or shipping to mainland Spain.',
     charge: 'Nothing is charged now. I’ll contact you to confirm your reservation and arrange delivery and payment later.',
@@ -58,13 +66,18 @@ export const copy = {
     faq: [
       ['How do the stripes work?', 'The white, blue, purple, and brown belts have four white stripe rings. Both black belts have six, and the instructor belt adds two wide white bands. To show fewer stripes, unscrew the cap and group any unused stripe rings together.'],
       ['What is it made of?', 'The belt pieces are 3D-printed in PLA. Each keychain includes a steel split ring.'],
-      ['How many pieces come in each kit?', 'Each kit includes a threaded post, a threaded cap, and a steel split ring. White, blue, purple, and brown kits each have 12 black rings and 5 white rings. The standard black kit has 16 red rings and 8 white rings. The instructor black kit has 16 red rings, 8 regular white rings, and 3 double-height white rings. Use the extras to adjust your stripes or keep them as spares. Bundles include a complete kit for each belt in the set.'],
+      ['How many pieces come in each kit?', `Each kit includes ${regular.post} threaded post, ${regular.cap} threaded cap, and ${regular.steel} steel split ring. White, blue, purple, and brown kits each have ${regular.black} black rings and ${regular.white} white rings. The standard black kit has ${black.red} red rings and ${black.white} white rings. The instructor black kit has ${teacher.red} red rings, ${teacher.white} regular white rings, and ${teacher.whiteDouble} double-height white rings. Use the extras to adjust your stripes or keep them as spares. Bundles include a complete kit for each belt in the set.`],
       ['How big is it?', 'Without the steel key ring, the printed body is about 58 mm long, or 68 mm for standard black and 78 mm for instructor black.'],
       ['Do I pay when I reserve?', 'No. The site doesn’t take payment or card details. I’ll contact you to confirm the reservation and arrange payment and delivery.'],
     ],
     footer: 'A little piece of life on the mats.',
-    thanksTitle: 'Reservation received',
-    thanksText: 'Thanks! Nothing was charged. I’ll contact you to confirm your reservation and arrange delivery and payment.',
+    thanksTitle: 'Check your email to confirm',
+    thanksText: 'Open the link in your email within 48 hours to verify your reservation. If you don’t see the email, check your spam folder. Nothing was charged.',
+    confirmation: {
+      confirmed: ['Email verified', 'Your reservation is pending review. I’ll contact you to confirm availability and arrange delivery and payment. Nothing was charged.'],
+      invalid: ['Link expired or already used', 'The verification link is no longer valid. If you already verified your email, you don’t need to do anything else.'],
+      unavailable: ['Couldn’t verify your email', 'Try opening the same link again in a few minutes.'],
+    },
     back: 'Back to the shop',
   },
   es: {
@@ -87,6 +100,9 @@ export const copy = {
     cartTitle: 'Tu reserva', empty: 'Elige un cinturón para empezar tu reserva.', total: 'Subtotal sin envío',
     reserve: 'Reservar', pending: 'Enviando reserva…', reservationError: 'No pudimos enviar tu reserva. Revisa tus datos e inténtalo de nuevo.',
     postcodeError: 'Introduce un código postal válido de España peninsular (5 cifras).',
+    challengeError: 'No se completó la comprobación de seguridad. Inténtalo de nuevo o recarga la página.',
+    rateLimitError: 'Hay demasiadas reservas desde esta red. Vuelve a intentarlo más tarde.',
+    keyConflictError: 'Este intento ya tiene otros datos. Edita el formulario antes de volver a intentarlo.',
     priceChanged: 'Los precios han cambiado. Recarga la página y revisa tu cesta antes de reservar.',
     deliveryTitle: 'Recogida o envío', delivery: 'Elige entre entrega gratuita en mano en la academia o envío a España peninsular.',
     charge: 'No se cobra nada ahora. Me pondré en contacto contigo para confirmar tu reserva y acordar la entrega y el pago más adelante.',
@@ -101,13 +117,18 @@ export const copy = {
     faq: [
       ['¿Cómo funcionan las rayas?', 'Los cinturones blanco, azul, morado y marrón tienen cuatro aros blancos. Los dos cinturones negros tienen seis, y el de instructor lleva además dos franjas blancas anchas. Para mostrar menos rayas, desenrosca el tapón y agrupa los aros que no uses.'],
       ['¿De qué material es?', 'Las piezas del cinturón están impresas en 3D en PLA. Cada llavero incluye una anilla de acero.'],
-      ['¿Cuántas piezas incluye cada kit?', 'Cada kit incluye un poste roscado, un tapón roscado y una anilla de acero. Los kits blanco, azul, morado y marrón llevan 12 aros negros y 5 blancos cada uno. El kit negro estándar lleva 16 aros rojos y 8 blancos. El kit negro de instructor lleva 16 aros rojos, 8 blancos normales y 3 blancos de doble altura. Usa los aros adicionales para ajustar las rayas o guárdalos como repuesto. Las colecciones incluyen un kit completo por cada cinturón del conjunto.'],
+      ['¿Cuántas piezas incluye cada kit?', `Cada kit incluye ${regular.post} poste roscado, ${regular.cap} tapón roscado y ${regular.steel} anilla de acero. Los kits blanco, azul, morado y marrón llevan ${regular.black} aros negros y ${regular.white} blancos cada uno. El kit negro estándar lleva ${black.red} aros rojos y ${black.white} blancos. El kit negro de instructor lleva ${teacher.red} aros rojos, ${teacher.white} blancos normales y ${teacher.whiteDouble} blancos de doble altura. Usa los aros adicionales para ajustar las rayas o guárdalos como repuesto. Las colecciones incluyen un kit completo por cada cinturón del conjunto.`],
       ['¿Cuánto mide?', 'Sin contar la anilla de acero, el cuerpo impreso mide unos 58 mm, o 68 mm para el negro estándar y 78 mm para el negro de instructor.'],
       ['¿Tengo que pagar al reservar?', 'No. La web no cobra ni te pide datos de tarjeta. Me pondré en contacto contigo para confirmar la reserva y acordar el pago y la entrega.'],
     ],
     footer: 'Un pedacito de tu vida en el tatami.',
-    thanksTitle: 'Reserva recibida',
-    thanksText: '¡Gracias! No se ha cobrado nada. Me pondré en contacto contigo para confirmar la reserva y acordar la entrega y el pago.',
+    thanksTitle: 'Revisa tu email para confirmar la reserva',
+    thanksText: 'Abre el enlace de tu correo en las próximas 48 horas para verificar la reserva. Si no lo encuentras, revisa la carpeta de spam. No se ha cobrado nada.',
+    confirmation: {
+      confirmed: ['Correo verificado', 'Tu reserva está pendiente de revisión. Me pondré en contacto contigo para confirmar la disponibilidad y acordar la entrega y el pago. No se ha cobrado nada.'],
+      invalid: ['Enlace caducado o ya utilizado', 'El enlace de verificación ya no es válido. Si ya verificaste tu correo, no tienes que hacer nada más.'],
+      unavailable: ['No pudimos verificar tu correo', 'Intenta abrir el mismo enlace en unos minutos.'],
+    },
     back: 'Volver a la tienda',
   },
 } as const;

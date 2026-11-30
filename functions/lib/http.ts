@@ -1,6 +1,13 @@
 import type { D1Database, Request, Response as WorkerResponse } from '@cloudflare/workers-types';
 
-export type Env = { RESERVATIONS_DB: D1Database; ADMIN_PASSWORD?: string };
+export type Env = {
+  RESERVATIONS_DB: D1Database;
+  ADMIN_PASSWORD?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  RESERVATION_SIGNING_SECRET?: string;
+  RESEND_API_KEY?: string;
+  RESERVATION_FROM_EMAIL?: string;
+};
 
 export function json(data: unknown, status = 200, extraHeaders?: HeadersInit) {
   const headers = new Headers(extraHeaders);

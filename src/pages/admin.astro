@@ -3,7 +3,7 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/inter-tight';
 import '../styles/global.css';
 import { kitVariants, products } from '../config/products';
-import { statuses } from '../config/reservations';
+import { pieceLabels, pieceTypes } from '../config/kit-pieces';
 ---
 <!doctype html>
 <html lang="es">
@@ -38,27 +38,46 @@ import { statuses } from '../config/reservations';
           <div class="section-header">
             <div>
               <h2 id="supplier-title">Pedido al proveedor</h2>
-              <p class="muted">Kits por cinturón. Las colecciones se desglosan en sus cinco kits. No se incluyen las reservas canceladas.</p>
+              <p class="muted">Llaveros y piezas para las reservas seleccionadas. No se incluyen las canceladas ni las que no han verificado el correo.</p>
             </div>
             <button class="secondary" type="button" data-copy>Copiar desglose</button>
           </div>
-          <label class="toggle"><input type="checkbox" data-pending-only checked /> Solo reservas aún no pedidas al proveedor</label>
-          <dl class="kit-grid" aria-label="Kits por cinturón">
+          <div class="supplier-filters">
+            <label class="toggle"><input type="checkbox" data-confirmed-only checked /> Solo confirmadas</label>
+            <label class="toggle"><input type="checkbox" data-pending-only checked /> Solo reservas aún no pedidas al proveedor</label>
+          </div>
+          <h3>Llaveros por variante</h3>
+          <dl class="kit-grid">
             {kitVariants.map(id => <div><dt>{products.find(product => product.id === id)!.name.es}</dt><dd data-kit={id}>0</dd></div>)}
           </dl>
           <p class="totals" data-kit-total aria-live="polite"></p>
           <p class="muted" data-copy-result role="status" hidden></p>
+          <h3 class="breakdown-heading">Piezas totales</h3>
+          <dl class="parts">
+            {pieceTypes.map(part => <div class="line"><dt>{pieceLabels[part]}</dt><dd data-piece={part}>0</dd></div>)}
+          </dl>
+          <p class="totals" data-piece-total></p>
+          <h3 class="breakdown-heading">Por reserva</h3>
+          <p class="muted" data-no-supplier-orders hidden>No hay reservas que coincidan con estos filtros.</p>
+          <ul class="supplier-orders" data-supplier-orders></ul>
         </section>
 
         <section class="surface" aria-labelledby="reservations-title">
           <header class="section-header list-header">
             <div>
-              <h2 id="reservations-title">Todas las reservas</h2>
+              <h2 id="reservations-title">Lista de reservas</h2>
               <p class="muted">Las más recientes primero.</p>
             </div>
-            <p class="muted" data-count></p>
+            <label class="status-control">Correo
+              <select data-verification-filter>
+                <option value="verified">Verificado</option>
+                <option value="unverified">Sin verificar</option>
+                <option value="all">Todos</option>
+              </select>
+            </label>
           </header>
-          <p class="muted empty" data-empty hidden>Todavía no hay reservas.</p>
+          <p class="muted result-count" data-count aria-live="polite"></p>
+          <p class="muted empty" data-empty hidden>No hay reservas en esta vista.</p>
           <ol data-reservations></ol>
         </section>
       </div>
@@ -70,7 +89,10 @@ import { statuses } from '../config/reservations';
               <h3 data-name></h3>
               <p class="muted meta"><span data-reference></span> · <time></time> · <span data-language></span></p>
             </div>
-            <span class="status" data-status></span>
+            <div class="badges">
+              <span class="status" data-status></span>
+              <span class="status duplicate" data-duplicate hidden>Posible duplicado</span>
+            </div>
           </div>
           <div class="record-details">
             <dl>
@@ -91,9 +113,7 @@ import { statuses } from '../config/reservations';
           </div>
           <form class="record-actions" method="post" data-update>
             <label class="status-control">Estado
-              <select name="status">
-                {Object.entries(statuses).map(([value, label]) => <option value={value}>{label}</option>)}
-              </select>
+              <select name="status"></select>
             </label>
             <label class="toggle"><input name="supplierOrdered" type="checkbox" /> Pedido al proveedor</label>
             <button class="secondary" type="submit" disabled>Guardar</button>
@@ -107,7 +127,10 @@ import { statuses } from '../config/reservations';
 
 <script>
   import { formatPrice, products } from '../config/products';
-  import { statuses, supplierBreakdown, type Reservation } from '../config/reservations';
+  import { pieceLabels, pieceTypes } from '../config/kit-pieces';
+  import { adminStatusOptions, statuses } from '../config/reservation-status';
+  import { supplierBreakdown, supplierCopy } from '../config/supplier';
+  import type { Reservation } from '../config/reservations';
 
   const find = <T extends HTMLElement = HTMLElement>(selector: string, parent: ParentNode = document) => parent.querySelector<T>(selector)!;
   const login = find<HTMLFormElement>('[data-login]');
@@ -116,6 +139,8 @@ import { statuses } from '../config/reservations';
   const loading = find('[data-loading]');
   const dashboard = find('[data-dashboard]');
   const filter = find<HTMLInputElement>('[data-pending-only]');
+  const confirmedOnly = find<HTMLInputElement>('[data-confirmed-only]');
+  const verificationFilter = find<HTMLSelectElement>('[data-verification-filter]');
   const copy = find<HTMLButtonElement>('[data-copy]');
   const copyResult = find('[data-copy-result]');
   const list = find('[data-reservations]');
@@ -142,11 +167,27 @@ import { statuses } from '../config/reservations';
   }
 
   function renderBreakdown() {
-    const { counts, included, total } = supplierBreakdown(records, filter.checked);
+    const breakdown = supplierBreakdown(records, { pendingOnly: filter.checked, confirmedOnly: confirmedOnly.checked });
+    const { counts, included, total, pieces, totalPieces, orders } = breakdown;
     for (const { id, qty } of counts) find(`[data-kit="${id}"]`).textContent = String(qty);
     const summary = `${total} ${total === 1 ? 'kit' : 'kits'} · ${included} ${included === 1 ? 'reserva incluida' : 'reservas incluidas'}`;
     find('[data-kit-total]').textContent = summary;
-    copyText = ['Pedido al proveedor', ...counts.map(({ id, qty }) => `${byId.get(id)}: ${qty}`), `Total: ${total}`].join('\n');
+    for (const part of pieceTypes) find(`[data-piece="${part}"]`).textContent = String(pieces[part]);
+    find('[data-piece-total]').textContent = `${totalPieces} ${totalPieces === 1 ? 'pieza' : 'piezas'}`;
+    find('[data-no-supplier-orders]').hidden = orders.length > 0;
+    find('[data-supplier-orders]').replaceChildren(...orders.map(order => {
+      const row = document.createElement('li');
+      const code = document.createElement('h4');
+      code.textContent = `#${order.id}`;
+      const kits = document.createElement('p');
+      kits.textContent = 'Llaveros: ' + order.counts.map(({ id, qty }) => `${byId.get(id)} × ${qty}`).join(' · ');
+      const parts = document.createElement('p');
+      parts.textContent = 'Piezas: ' + pieceTypes.filter(part => order.pieces[part])
+        .map(part => `${pieceLabels[part]} × ${order.pieces[part]}`).join(' · ');
+      row.append(code, kits, parts);
+      return row;
+    }));
+    copyText = supplierCopy(breakdown);
     copyResult.hidden = true;
   }
 
@@ -158,6 +199,7 @@ import { statuses } from '../config/reservations';
     time.dateTime = reservation.created_at;
     time.textContent = date.format(new Date(reservation.created_at));
     set('[data-name]', reservation.name);
+    find('[data-duplicate]', node).hidden = !reservation.possible_duplicate;
     set('[data-reference]', `#${reservation.id}`);
     set('[data-language]', reservation.language === 'es' ? 'ES' : 'EN');
     const email = document.createElement('a');
@@ -190,11 +232,13 @@ import { statuses } from '../config/reservations';
     const checkbox = find<HTMLInputElement>('input', form);
     const save = find<HTMLButtonElement>('button', form);
     const result = find('[role="status"]', form);
-    select.value = reservation.status;
+    form.hidden = reservation.status === 'sin_verificar';
     checkbox.checked = !!reservation.supplier_ordered;
     const markStatus = () => {
       status.textContent = statuses[reservation.status];
       status.dataset.state = reservation.status;
+      select.replaceChildren(...adminStatusOptions(reservation.status).map(value => new Option(statuses[value], value)));
+      select.value = reservation.status;
     };
     markStatus();
     const changed = () => select.value !== reservation.status || Number(checkbox.checked) !== reservation.supplier_ordered;
@@ -219,6 +263,10 @@ import { statuses } from '../config/reservations';
           showError('Tu sesión ha caducado. Vuelve a entrar.');
           return;
         }
+        if (response.status === 409) {
+          result.textContent = 'El estado ya no permite este cambio. Recarga la página.';
+          return;
+        }
         if (!response.ok) throw new Error();
         reservation.status = nextStatus;
         reservation.supplier_ordered = supplierOrdered ? 1 : 0;
@@ -240,6 +288,14 @@ import { statuses } from '../config/reservations';
     return fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
   }
 
+  function renderList() {
+    const view = verificationFilter.value;
+    const visible = records.filter(({ status }) => view === 'all' || (status === 'sin_verificar') === (view === 'unverified'));
+    list.replaceChildren(...visible.map(renderRecord));
+    find('[data-count]').textContent = `${visible.length} ${visible.length === 1 ? 'reserva' : 'reservas'}`;
+    find('[data-empty]').hidden = visible.length > 0;
+  }
+
   async function start(afterLogin = false) {
     try {
       const response = await fetch('/api/admin');
@@ -250,9 +306,7 @@ import { statuses } from '../config/reservations';
       if (!response.ok) throw new Error();
       const data = await response.json();
       records = data.reservations;
-      list.replaceChildren(...records.map(renderRecord));
-      find('[data-count]').textContent = `${records.length} ${records.length === 1 ? 'reserva' : 'reservas'}`;
-      find('[data-empty]').hidden = records.length > 0;
+      renderList();
       renderBreakdown();
       login.hidden = true;
       dashboard.hidden = logout.hidden = false;
@@ -304,6 +358,8 @@ import { statuses } from '../config/reservations';
   });
 
   filter.addEventListener('change', renderBreakdown);
+  confirmedOnly.addEventListener('change', renderBreakdown);
+  verificationFilter.addEventListener('change', renderList);
   copy.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(copyText);
@@ -345,9 +401,19 @@ import { statuses } from '../config/reservations';
   .admin .kit-grid dt { font-size: .78rem; color: var(--muted); }
   .admin .kit-grid dd { font-size: 1.5rem; font-weight: 650; font-variant-numeric: tabular-nums; }
   .admin .totals { font-weight: 600; margin-top: 9px; }
+  .admin .supplier-filters { display: flex; flex-wrap: wrap; gap: 0 18px; margin-block: 9px; }
+  .admin .breakdown-heading { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .admin .parts { max-width: 31rem; }
+  .admin .parts div { padding-block: 3px; border-bottom: 1px solid var(--line); }
+  .admin .parts dd { font-variant-numeric: tabular-nums; }
+  .admin .supplier-orders li { padding-block: 8px; border-bottom: 1px solid var(--line); }
+  .admin .supplier-orders h4 { font-weight: 650; margin-bottom: 2px; }
+  .admin .result-count { padding: 0 clamp(14px, 3vw, 24px) 8px; }
   .admin .record, .admin .empty { border-top: 1px solid var(--line); }
   .admin .meta { font-size: .8rem; margin-top: 3px; }
   .admin .status { padding: 3px 8px; background: var(--paper); border: 1px solid var(--line); border-radius: 999px; font-size: .8rem; font-weight: 650; }
+  .admin .badges { display: flex; flex-wrap: wrap; gap: 4px; }
+  .admin .duplicate { border-style: dashed; }
   .admin .record-details { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 14px 28px; margin-block: 16px; overflow-wrap: anywhere; }
   .admin .record-details dt, .admin .detail-title { font-weight: 650; margin-bottom: 3px; }
   .admin .record-details dd + dt { margin-top: 9px; }

@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { supplierBreakdown, validateReservation, type Reservation } from '../src/config/reservations';
+import { flagPossibleDuplicates, validateReservation, type Reservation } from '../src/config/reservations';
+import { supplierBreakdown, supplierCopy } from '../src/config/supplier';
 
 const pickup = {
   name: ' Test Reservation ', email: 'reservation@example.test', phone: '+34 600 123 456',
@@ -46,17 +47,39 @@ test('requires street and city for shipping', () => {
 });
 
 test('expands collections, counts single kits and filters cancelled and already ordered reservations', () => {
-  const reservations: Pick<Reservation, 'items' | 'status' | 'supplier_ordered'>[] = [
-    { status: 'pendiente', supplier_ordered: 0, items: [{ id: 'bundle', qty: 2, unitPrice: 3900 }, { id: 'black-teacher', qty: 3, unitPrice: 1100 }] },
-    { status: 'confirmado', supplier_ordered: 1, items: [{ id: 'bundle-teacher', qty: 1, unitPrice: 4000 }, { id: 'white', qty: 1, unitPrice: 900 }] },
-    { status: 'cancelado', supplier_ordered: 0, items: [{ id: 'black', qty: 5, unitPrice: 900 }] },
+  const reservations: Pick<Reservation, 'id' | 'items' | 'status' | 'supplier_ordered'>[] = [
+    { id: 1, status: 'pendiente', supplier_ordered: 0, items: [{ id: 'bundle', qty: 2, unitPrice: 3900 }, { id: 'black-teacher', qty: 3, unitPrice: 1100 }] },
+    { id: 2, status: 'confirmado', supplier_ordered: 1, items: [{ id: 'bundle-teacher', qty: 1, unitPrice: 4000 }, { id: 'white', qty: 1, unitPrice: 900 }] },
+    { id: 3, status: 'cancelado', supplier_ordered: 0, items: [{ id: 'black', qty: 5, unitPrice: 900 }] },
+    { id: 4, status: 'sin_verificar', supplier_ordered: 0, items: [{ id: 'black', qty: 5, unitPrice: 900 }] },
   ];
-  const pending = supplierBreakdown(reservations, true);
+  const pending = supplierBreakdown(reservations, { confirmedOnly: false });
   expect(pending.counts.map(kit => kit.qty)).toEqual([2, 2, 2, 2, 2, 3]);
   expect(pending.total).toBe(13);
   expect(pending.included).toBe(1);
-  const all = supplierBreakdown(reservations, false);
+  const all = supplierBreakdown(reservations, { pendingOnly: false, confirmedOnly: false });
   expect(all.counts.map(kit => kit.qty)).toEqual([4, 3, 3, 3, 2, 4]);
   expect(all.total).toBe(19);
   expect(all.included).toBe(2);
+  expect(supplierBreakdown(reservations).total).toBe(0);
+  const confirmed = supplierBreakdown(reservations.map(row => ({ ...row, supplier_ordered: 0 })));
+  expect(confirmed.counts.map(kit => kit.qty)).toEqual([2, 1, 1, 1, 0, 1]);
+  expect(confirmed.pieces).toEqual({ post: 6, cap: 6, steel: 6, black: 60, red: 16, white: 33, whiteDouble: 3 });
+  expect(confirmed.totalPieces).toBe(130);
+  expect(confirmed.orders).toEqual([{ id: 2, counts: confirmed.counts.filter(row => row.qty), pieces: confirmed.pieces }]);
+  expect(supplierCopy(confirmed)).toContain('Total de piezas: 130\n\nPor reserva\n#2\nLlaveros:');
+  expect(supplierCopy(confirmed)).not.toContain('#1');
+});
+
+test('flags both possible duplicates within 24h, independent of case and item order', () => {
+  const items = [{ id: 'white', qty: 1, unitPrice: 900 }, { id: 'bundle', qty: 2, unitPrice: 3900 }] satisfies Reservation['items'];
+  const email = 'sample@example.test';
+  const rows = [
+    { id: 5, email, created_at: '2026-01-03T00:00:00Z', items: [{ ...items[0], qty: 2 }] },
+    { id: 4, email: email.toUpperCase(), created_at: '2026-01-02T23:00:00Z', items },
+    { id: 3, email, created_at: '2026-01-01T23:00:00Z', items: [...items].reverse() },
+    { id: 2, email: 'another@example.test', created_at: '2026-01-01T22:00:00Z', items },
+    { id: 1, email, created_at: '2025-12-31T22:59:59Z', items },
+  ];
+  expect(flagPossibleDuplicates(rows).map(row => row.possible_duplicate)).toEqual([false, true, true, false, false]);
 });

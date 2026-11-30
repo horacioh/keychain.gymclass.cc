@@ -93,7 +93,7 @@ Date:
           'When you request a reservation, we collect your name, email, phone, shipping address if applicable, selected items and any notes you leave. We use them to review the reservation, contact you, and arrange delivery or pickup. The legal basis is taking steps at your request and, if you later buy, performing the sales contract. We also keep records where the law requires it. The form does not ask for payment details.',
         ] },
         { heading: 'Service providers and international transfers', paragraphs: [
-          'Cloudflare hosts the site and stores reservations. For shipped orders, we share the delivery details needed by the postal service.',
+          'Cloudflare hosts the site, stores reservations and provides the Turnstile automated-abuse check. The transactional email provider receives your email address to send the verification link. For shipped orders, we share the delivery details needed by the postal service.',
           'Where GDPR transfer rules apply to service providers, transfers are subject to applicable safeguards. You can contact us for information about those safeguards.',
         ] },
         { heading: 'Storefront analytics', paragraphs: [
@@ -174,7 +174,7 @@ Fecha:
           'Al solicitar una reserva, recogemos tu nombre, correo, teléfono, dirección si eliges envío, los artículos elegidos y las notas que dejes. Usamos estos datos para revisar la reserva, contactar contigo y organizar la entrega o recogida. La base jurídica son las medidas precontractuales solicitadas y, si después compras, la ejecución del contrato. También conservamos registros cuando exista una obligación legal. El formulario no pide datos de pago.',
         ] },
         { heading: 'Proveedores y transferencias internacionales', paragraphs: [
-          'Cloudflare aloja el sitio web y almacena las reservas. Para los pedidos con envío, compartimos con el servicio postal los datos necesarios para la entrega.',
+          'Cloudflare aloja el sitio web, almacena las reservas y proporciona Turnstile para prevenir el abuso automatizado. El proveedor de correo transaccional recibe tu dirección de correo para enviarte el enlace de verificación. Para los pedidos con envío, compartimos con el servicio postal los datos necesarios para la entrega.',
           'Cuando sean aplicables las reglas del RGPD sobre transferencias a proveedores, se aplicarán las garantías correspondientes. Puedes escribirnos para consultar las garantías aplicables.',
         ] },
         { heading: 'Analítica de la tienda', paragraphs: [

@@ -1,0 +1,6 @@
+---
+import ReservationResult from '../../../components/ReservationResult.astro';
+export const getStaticPaths = () => (['confirmed', 'invalid', 'unavailable'] as const).map(result => ({ params: { result } }));
+const { result } = Astro.params;
+---
+<ReservationResult language="es" result={result} />

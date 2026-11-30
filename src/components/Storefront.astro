@@ -32,6 +32,9 @@ const t = copy[language];
         data-pending={t.pending}
         data-error={t.reservationError}
         data-postcode-error={t.postcodeError}
+        data-challenge-error={t.challengeError}
+        data-rate-limit-error={t.rateLimitError}
+        data-key-conflict-error={t.keyConflictError}
         data-price-changed={t.priceChanged}
         data-thanks-url={`${t.home}thanks/`}
       >
@@ -120,6 +123,8 @@ const t = copy[language];
             <div class="cart-total flex items-center justify-between gap-4">
               <span>{t.form.total}</span><output data-reservation-total aria-live="polite"></output>
             </div>
+            <div data-reservation-challenge></div>
+            <p class="reservation-error" data-challenge-error role="status" hidden>{t.challengeError}</p>
             <p class="reservation-error" data-reservation-error role="alert" hidden></p>
             <button class="button button-dark w-full" type="submit" data-submit-reservation>
               <span data-submit-label>{t.form.submit}</span><span aria-hidden="true">↗</span>
@@ -148,9 +153,12 @@ const t = copy[language];
 </Site>
 
 <script>
+  import { createActor } from 'xstate';
   import { setupProductDrawer } from './product-drawer';
+  import { renderReservationChallenge } from './reservation-challenge';
   import { trackOpenPanel } from '../config/openpanel-web';
   import { formatPrice, MAX_QUANTITY, products, SHIPPING_PRICE, type Language, type ProductId } from '../config/products';
+  import { reservationSubmitMachine } from '../config/reservation-submit';
 
   const trackAnalytics = import.meta.env.PUBLIC_OPENPANEL_CLIENT_ID ? trackOpenPanel : undefined;
 
@@ -164,6 +172,8 @@ const t = copy[language];
   const label = dialog.querySelector<HTMLElement>('[data-submit-label]')!;
   const submitLabel = label.textContent ?? '';
   const error = dialog.querySelector<HTMLElement>('[data-reservation-error]')!;
+  const challenge = dialog.querySelector<HTMLElement>('[data-reservation-challenge]')!;
+  const challengeError = dialog.querySelector<HTMLElement>('[data-challenge-error]')!;
   const delivery = form.elements.namedItem('delivery') as HTMLSelectElement;
   const address = dialog.querySelector<HTMLFieldSetElement>('[data-shipping-address]')!;
   const reservationTotal = dialog.querySelector<HTMLOutputElement>('[data-reservation-total]')!;
@@ -230,7 +240,50 @@ const t = copy[language];
     };
   });
 
-  let pending = false;
+  let challengeToken = '';
+  let challengeLoading = false;
+  let resetChallenge: (() => void) | undefined;
+  const actor = createActor(reservationSubmitMachine(async (payload, key) => {
+    const response = await fetch('/api/reservations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+      body: JSON.stringify(payload),
+    });
+    if (response.status !== 201) {
+      const result = await response.json().catch(() => null);
+      throw new Error(result?.error ?? 'unavailable');
+    }
+  }));
+  const isPending = () => actor.getSnapshot().matches('submitting');
+  const errorMessages: Record<string, string | undefined> = {
+    postcode: store.dataset.postcodeError,
+    price_changed: store.dataset.priceChanged,
+    challenge: store.dataset.challengeError,
+    rate_limit: store.dataset.rateLimitError,
+    key_conflict: store.dataset.keyConflictError,
+  };
+  async function openChallenge() {
+    if (resetChallenge || challengeLoading) return;
+    const siteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY?.trim();
+    if (!siteKey) { challengeError.hidden = false; return; }
+    challengeLoading = true;
+    try {
+      resetChallenge = await renderReservationChallenge(challenge, siteKey, language, token => {
+        challengeToken = token;
+        challengeError.hidden = true;
+        render();
+      }, () => {
+        challengeToken = '';
+        challengeError.hidden = false;
+        render();
+      });
+    } catch {
+      challengeError.hidden = false;
+    } finally {
+      challengeLoading = false;
+    }
+  }
+
   let subtotal = 0;
   function renderDelivery() {
     const shipping = delivery.value === 'shipping';
@@ -239,6 +292,7 @@ const t = copy[language];
   }
 
   function render() {
+    const pending = isPending();
     subtotal = 0;
     list.replaceChildren();
     reservationItems.replaceChildren();
@@ -270,7 +324,8 @@ const t = copy[language];
     mobileCart.hidden = !cart.size;
     mobileTotal.textContent = total.value;
     reserve.disabled = pending || !cart.size;
-    close.disabled = submit.disabled = pending;
+    close.disabled = pending;
+    submit.disabled = pending || !challengeToken;
     label.textContent = pending ? store.dataset.pending ?? '' : submitLabel;
     renderDelivery();
   }
@@ -286,7 +341,7 @@ const t = copy[language];
     } catch {
       // The current page can still keep the order in memory.
     }
-    error.hidden = true;
+    if (actor.getSnapshot().matches('error')) actor.send({ type: 'EDIT' });
     render();
   }
 
@@ -300,59 +355,51 @@ const t = copy[language];
   reserve.addEventListener('click', () => {
     trackAnalytics?.('checkout_started', { product_count: cart.size, locale: language });
     dialog.showModal();
+    void openChallenge();
   });
   close.addEventListener('click', () => dialog.close());
-  dialog.addEventListener('cancel', event => { if (pending) event.preventDefault(); });
+  dialog.addEventListener('cancel', event => { if (isPending()) event.preventDefault(); });
   mobileCart.addEventListener('click', event => {
     event.preventDefault();
     reserve.click();
   });
   delivery.addEventListener('change', renderDelivery);
-  form.addEventListener('submit', async (event) => {
+  const editAttempt = () => { if (actor.getSnapshot().matches('error')) actor.send({ type: 'EDIT' }); };
+  form.addEventListener('input', editAttempt);
+  delivery.addEventListener('change', editAttempt);
+  form.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (pending || !cart.size) return;
+    if (isPending() || !cart.size || !challengeToken) return;
     const fields = Object.fromEntries(new FormData(form));
-    pending = true;
-    error.hidden = true;
-    render();
-    try {
-      const response = await fetch('/api/reservations', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          language,
-          ...fields,
-          total: subtotal + (fields.delivery === 'shipping' ? SHIPPING_PRICE : 0),
-          items: products.flatMap(({ id }) => {
-            const qty = cart.get(id);
-            return qty ? [{ id, qty }] : [];
-          }),
-        }),
-      });
-      if (response.status !== 201) {
-        const result = await response.json().catch(() => null);
-        error.textContent = (result?.error === 'postcode' ? store.dataset.postcodeError
-          : response.status === 409 ? store.dataset.priceChanged : store.dataset.error) ?? '';
-        error.hidden = false;
-        return;
-      }
+    actor.send({ type: 'SUBMIT', payload: {
+      ...fields, language, turnstileToken: challengeToken,
+      total: subtotal + (fields.delivery === 'shipping' ? SHIPPING_PRICE : 0),
+      items: products.flatMap(({ id }) => {
+        const qty = cart.get(id);
+        return qty ? [{ id, qty }] : [];
+      }),
+    } });
+  });
+
+  actor.subscribe(snapshot => {
+    const code = snapshot.context.error;
+    error.hidden = !code;
+    if (snapshot.matches('error') && code) {
+      error.textContent = errorMessages[code] ?? store.dataset.error ?? '';
+      challengeToken = '';
+      resetChallenge?.();
+    }
+    if (snapshot.matches('awaitingEmail')) {
       cart.clear();
       try { sessionStorage.removeItem(storageKey); } catch {}
       form.reset();
       dialog.close();
       window.location.assign(store.dataset.thanksUrl!);
-    } catch {
-      error.textContent = store.dataset.error ?? '';
-      error.hidden = false;
-    } finally {
-      pending = false;
-      render();
     }
+    render();
   });
-
   window.addEventListener('pageshow', (event) => {
-    if (event.persisted) { pending = false; render(); }
+    if (event.persisted && actor.getSnapshot().matches('awaitingEmail')) window.location.reload();
   });
-  render();
-
+  actor.start();
 </script>

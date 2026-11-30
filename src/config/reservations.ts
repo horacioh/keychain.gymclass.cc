@@ -1,12 +1,7 @@
-import { getUnitPrice, kitVariants, kitsFor, MAX_QUANTITY, products, SHIPPING_PRICE, type Language, type ProductId } from './products';
+import { getUnitPrice, MAX_QUANTITY, products, SHIPPING_PRICE, type Language, type ProductId } from './products';
+import type { Status } from './reservation-status';
 
-export const statuses = {
-  pendiente: 'Pendiente',
-  confirmado: 'Confirmado',
-  entregado: 'Entregado',
-  cancelado: 'Cancelado',
-} as const;
-export type Status = keyof typeof statuses;
+export type ReservationInput = NonNullable<ReturnType<typeof validateReservation>['value']>;
 export type Item = { id: ProductId; qty: number; unitPrice: number };
 export interface Reservation {
   id: number;
@@ -25,6 +20,8 @@ export interface Reservation {
   shipping: number;
   status: Status;
   supplier_ordered: 0 | 1;
+  verified_at: string | null;
+  possible_duplicate: boolean;
 }
 
 const productIds = new Set<string>(products.map(({ id }) => id));
@@ -72,16 +69,18 @@ export function validateReservation(input: unknown) {
   return { value: { language, name, email, phone, delivery, street, postalCode, city, notes, items, subtotal, shipping } };
 }
 
-export function supplierBreakdown(reservations: readonly Pick<Reservation, 'items' | 'status' | 'supplier_ordered'>[], pendingOnly: boolean) {
-  const counts = kitVariants.map(id => ({ id, qty: 0 }));
-  const byId = new Map(counts.map(row => [row.id, row]));
-  let included = 0;
-  for (const { items, status, supplier_ordered } of reservations) {
-    if (status === 'cancelado' || (pendingOnly && supplier_ordered)) continue;
-    included++;
-    for (const item of items) {
-      for (const kit of kitsFor(item.id)) byId.get(kit)!.qty += item.qty;
+export function flagPossibleDuplicates<T extends Pick<Reservation, 'id' | 'email' | 'items' | 'created_at'>>(newestFirst: readonly T[]) {
+  const laterByFingerprint = new Map<string, T>();
+  const duplicates = new Set<number>();
+  for (const row of newestFirst) {
+    const items = row.items.map(({ id, qty }) => `${id}:${qty}`).sort();
+    const fingerprint = JSON.stringify([row.email.trim().toLowerCase(), items]);
+    const later = laterByFingerprint.get(fingerprint);
+    if (later && Date.parse(later.created_at) - Date.parse(row.created_at) <= 24 * 60 * 60 * 1000) {
+      duplicates.add(later.id);
+      duplicates.add(row.id);
     }
+    laterByFingerprint.set(fingerprint, row);
   }
-  return { counts, included, total: counts.reduce((sum, row) => sum + row.qty, 0) };
+  return newestFirst.map(row => ({ ...row, possible_duplicate: duplicates.has(row.id) }));
 }

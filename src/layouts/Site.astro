@@ -7,10 +7,10 @@ import { copy } from '../config/copy';
 import { legalCopy, legalDocuments, legalPath, type LegalDocument } from '../config/legal';
 import type { Language } from '../config/products';
 
-interface Props { language: Language; title: string; description: string; thanks?: boolean; legalDocument?: LegalDocument }
-const { language, title, description, thanks = false, legalDocument } = Astro.props;
+interface Props { language: Language; title: string; description: string; thanks?: boolean; legalDocument?: LegalDocument; otherRoute?: string; noindex?: boolean }
+const { language, title, description, thanks = false, legalDocument, noindex } = Astro.props;
 const t = copy[language];
-const otherRoute = legalDocument ? legalPath(t.otherLang, legalDocument) : thanks ? `${t.otherHome}thanks/` : t.otherHome;
+const otherRoute = Astro.props.otherRoute ?? (legalDocument ? legalPath(t.otherLang, legalDocument) : thanks ? `${t.otherHome}thanks/` : t.otherHome);
 const pageTitle = `${title} · BJJ Keychain`;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const socialImage = new URL(language === 'es' ? '/og-es.jpg' : '/og.jpg', Astro.site);
@@ -22,6 +22,7 @@ const socialImageAlt = `${t.title.replace('\n', ' ')} ${t.photoAlt}.`;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
     <meta name="theme-color" content="#f7f5f0" />
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={description} />

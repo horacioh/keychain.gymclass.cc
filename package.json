@@ -15,7 +15,8 @@
     "@openpanel/sdk": "1.3.4",
     "@tailwindcss/vite": "^4.1.0",
     "astro": "^5.0.0",
-    "tailwindcss": "^4.1.0"
+    "tailwindcss": "^4.1.0",
+    "xstate": "^5"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.0",
