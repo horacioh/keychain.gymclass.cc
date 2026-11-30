@@ -1,3 +1,8 @@
 name = "keychain-gymclass"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-01-01"
+
+[[d1_databases]]
+binding = "RESERVATIONS_DB"
+database_name = "keychain-reservations"
+database_id = "00000000-0000-0000-0000-000000000000"

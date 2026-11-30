@@ -145,10 +145,27 @@ body:has(.product-dialog[open]) { overflow: hidden; }
 .cart-items li span + span { white-space: nowrap; }
 .cart-total { border-top: 1px solid #d7d2c7; padding-block: 14px; font-size: .91rem; font-weight: 600; }
 .cart-total output { font-size: 1.12rem; }
-.checkout { width: 100%; }
-.cart-charge, .checkout-error { font-size: .8125rem; line-height: 1.5; margin-top: 12px; }
-.cart-charge { color: var(--muted); }
-.checkout-error { color: #812d22; }
+.cart-charge { font-size: .8125rem; line-height: 1.5; margin-top: 12px; color: var(--muted); }
+.stepper button:has([data-first-item]:not([hidden])) { width: auto; padding-inline: 10px; font-size: .85rem; }
+.mobile-cart { display: none; }
+.reservation-dialog {
+  width: min(36rem, calc(100% - 24px)); max-height: calc(100dvh - 24px);
+  margin: auto; padding: clamp(16px, 4vw, 28px); border: 1px solid var(--line);
+  border-radius: 14px; background: var(--card); color: var(--ink); overscroll-behavior: contain;
+}
+.reservation-dialog::backdrop { background: #22201999; }
+.reservation-dialog h2 { font-size: clamp(1.45rem, 4vw, 2rem); letter-spacing: -.03em; }
+.reservation-dialog > p { color: var(--muted); font-size: .9rem; line-height: 1.5; }
+.reservation-close { min-width: 40px; min-height: 40px; border: 1px solid var(--line); border-radius: 7px; font-size: 1.4rem; }
+.reservation-dialog form, .reservation-address { display: grid; gap: 12px; }
+.reservation-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.reservation-dialog label { display: grid; gap: 4px; font-size: .85rem; font-weight: 600; }
+.reservation-dialog input, .reservation-dialog select, .reservation-dialog textarea {
+  width: 100%; min-width: 0; min-height: 42px; border: 1px solid #bdb7a9;
+  border-radius: 7px; padding: 8px 10px; background: white; font-size: 1rem; font-weight: 400;
+}
+.reservation-error { color: #812d22; font-size: .875rem; }
+body:has(.reservation-dialog[open]) { overflow: hidden; }
 .delivery { padding: 17px 4px 0; }
 .delivery h3 { font-size: 1.07rem; }
 .delivery p { color: var(--muted); font-size: .85rem; line-height: 1.55; margin-top: 4px; }
@@ -173,6 +190,8 @@ body:has(.product-dialog[open]) { overflow: hidden; }
   .products { gap: 12px; }
 }
 @media (max-width: 830px) {
+  body:has(.mobile-cart:not([hidden])) { padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
+  .mobile-cart { display: inline-flex; position: fixed; inset: auto 16px calc(8px + env(safe-area-inset-bottom)); z-index: 2; box-shadow: 0 2px 10px #22201940; }
   .shop-grid { grid-template-columns: minmax(0, 1fr); }
   .order { position: static; }
   .cart { padding: 17px; }
@@ -180,6 +199,7 @@ body:has(.product-dialog[open]) { overflow: hidden; }
   .hero h1 { font-size: clamp(3.15rem, 9vw, 5rem); }
 }
 @media (max-width: 550px) {
+  .reservation-fields { grid-template-columns: minmax(0, 1fr); }
   .wrap { width: calc(100% - 32px); }
   .site-header > .wrap { min-height: 60px; }
   .wordmark { font-size: 1.1rem; }

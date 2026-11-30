@@ -1,0 +1,54 @@
+import type { PagesFunction } from '@cloudflare/workers-types';
+import { statuses, type Reservation } from '../../src/config/reservations';
+import { createSession, endSession, isAuthenticated, passwordMatches, registerLoginAttempt } from '../lib/admin';
+import { json, readJson, sameOrigin, type Env } from '../lib/http';
+
+type ReservationRow = Omit<Reservation, 'items'> & { items: string };
+
+export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
+  const { ADMIN_PASSWORD: password, RESERVATIONS_DB: db } = env;
+  if (!password) return json({ error: 'unavailable' }, 503);
+  try {
+    if (!await isAuthenticated(request, db, password)) return json({ error: 'unauthorized' }, 401);
+    const { results } = await db.prepare('SELECT * FROM reservations ORDER BY id DESC').all<ReservationRow>();
+    return json({ reservations: results.map(row => ({ ...row, items: JSON.parse(row.items) })) });
+  } catch {
+    console.error('[admin] Could not load reservations.');
+    return json({ error: 'unavailable' }, 503);
+  }
+};
+
+export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+  if (!sameOrigin(request)) return json({ error: 'forbidden' }, 403);
+  const { ADMIN_PASSWORD: password, RESERVATIONS_DB: db } = env;
+  if (!password) return json({ error: 'unavailable' }, 503);
+  const input = await readJson(request, 2048);
+  if (!input || typeof input !== 'object') return json({ error: 'invalid' }, 400);
+  const data = input as Record<string, unknown>;
+  try {
+    if (data.action === 'login') {
+      if (typeof data.password !== 'string' || !data.password || data.password.length > 512) return json({ error: 'invalid' }, 400);
+      const { client, allowed } = await registerLoginAttempt(request, db);
+      if (!allowed) return json({ error: 'too_many_attempts' }, 429);
+      if (!await passwordMatches(data.password, password)) return json({ error: 'unauthorized' }, 401);
+      const cookie = await createSession(request, db, password);
+      await db.prepare('DELETE FROM admin_login_attempts WHERE client = ?').bind(client).run();
+      return json({ ok: true }, 200, { 'Set-Cookie': cookie });
+    }
+    if (data.action === 'logout') return json({ ok: true }, 200, { 'Set-Cookie': await endSession(request, db) });
+    if (!await isAuthenticated(request, db, password)) return json({ error: 'unauthorized' }, 401);
+    const { id, status, supplierOrdered } = data;
+    if (data.action !== 'update' || typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1
+      || (status === undefined && supplierOrdered === undefined)
+      || (status !== undefined && (typeof status !== 'string' || !Object.hasOwn(statuses, status)))
+      || (supplierOrdered !== undefined && typeof supplierOrdered !== 'boolean')) {
+      return json({ error: 'invalid' }, 400);
+    }
+    const { meta } = await db.prepare('UPDATE reservations SET status = coalesce(?, status), supplier_ordered = coalesce(?, supplier_ordered) WHERE id = ?')
+      .bind(status ?? null, supplierOrdered === undefined ? null : Number(supplierOrdered), id).run();
+    return meta.changes ? json({ ok: true }) : json({ error: 'not_found' }, 404);
+  } catch {
+    console.error('[admin] Could not complete request.');
+    return json({ error: 'unavailable' }, 503);
+  }
+};

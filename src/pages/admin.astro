@@ -1,0 +1,379 @@
+---
+import '@fontsource-variable/inter';
+import '@fontsource-variable/inter-tight';
+import '../styles/global.css';
+import { kitVariants, products } from '../config/products';
+import { statuses } from '../config/reservations';
+---
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" href="/belt.svg" />
+    <title>Reservas · BJJ Keychain</title>
+  </head>
+  <body>
+    <main class="admin">
+      <header class="admin-header">
+        <div>
+          <p class="brand">BJJ KEYCHAIN <span>·</span> ADMINISTRACIÓN</p>
+          <h1>Reservas</h1>
+          <p class="muted">Gestiona las reservas y prepara el pedido al proveedor.</p>
+        </div>
+        <button class="secondary" type="button" data-logout hidden>Cerrar sesión</button>
+      </header>
+
+      <p class="error" data-error role="alert" hidden></p>
+      <p class="muted" data-loading role="status">Cargando…</p>
+      <form class="surface login" method="post" data-login hidden>
+        <h2>Acceso privado</h2>
+        <label>Contraseña <input name="password" type="password" autocomplete="current-password" maxlength="512" required /></label>
+        <button class="button button-dark" type="submit">Entrar</button>
+      </form>
+
+      <div class="dashboard" data-dashboard hidden>
+        <section class="surface supplier" aria-labelledby="supplier-title">
+          <div class="section-header">
+            <div>
+              <h2 id="supplier-title">Pedido al proveedor</h2>
+              <p class="muted">Kits por cinturón. Las colecciones se desglosan en sus cinco kits. No se incluyen las reservas canceladas.</p>
+            </div>
+            <button class="secondary" type="button" data-copy>Copiar desglose</button>
+          </div>
+          <label class="toggle"><input type="checkbox" data-pending-only checked /> Solo reservas aún no pedidas al proveedor</label>
+          <dl class="kit-grid" aria-label="Kits por cinturón">
+            {kitVariants.map(id => <div><dt>{products.find(product => product.id === id)!.name.es}</dt><dd data-kit={id}>0</dd></div>)}
+          </dl>
+          <p class="totals" data-kit-total aria-live="polite"></p>
+          <p class="muted" data-copy-result role="status" hidden></p>
+        </section>
+
+        <section class="surface" aria-labelledby="reservations-title">
+          <header class="section-header list-header">
+            <div>
+              <h2 id="reservations-title">Todas las reservas</h2>
+              <p class="muted">Las más recientes primero.</p>
+            </div>
+            <p class="muted" data-count></p>
+          </header>
+          <p class="muted empty" data-empty hidden>Todavía no hay reservas.</p>
+          <ol data-reservations></ol>
+        </section>
+      </div>
+
+      <template data-record-template>
+        <li class="record">
+          <div class="record-header">
+            <div>
+              <h3 data-name></h3>
+              <p class="muted meta"><span data-reference></span> · <time></time> · <span data-language></span></p>
+            </div>
+            <span class="status" data-status></span>
+          </div>
+          <div class="record-details">
+            <dl>
+              <dt>Contacto</dt>
+              <dd data-contact></dd>
+              <dt>Entrega</dt>
+              <dd data-delivery></dd>
+              <dt data-notes-title>Notas</dt>
+              <dd data-notes></dd>
+            </dl>
+            <div>
+              <p class="detail-title">Artículos</p>
+              <ul class="items" data-items></ul>
+              <p class="line muted" data-subtotal-row><span>Subtotal</span><span data-subtotal></span></p>
+              <p class="line muted" data-shipping-row><span>Envío</span><span data-shipping></span></p>
+              <p class="line record-total"><span>Total estimado</span><span data-total></span></p>
+            </div>
+          </div>
+          <form class="record-actions" method="post" data-update>
+            <label class="status-control">Estado
+              <select name="status">
+                {Object.entries(statuses).map(([value, label]) => <option value={value}>{label}</option>)}
+              </select>
+            </label>
+            <label class="toggle"><input name="supplierOrdered" type="checkbox" /> Pedido al proveedor</label>
+            <button class="secondary" type="submit" disabled>Guardar</button>
+            <p class="save-result muted" role="status" hidden></p>
+          </form>
+        </li>
+      </template>
+    </main>
+  </body>
+</html>
+
+<script>
+  import { formatPrice, products } from '../config/products';
+  import { statuses, supplierBreakdown, type Reservation } from '../config/reservations';
+
+  const find = <T extends HTMLElement = HTMLElement>(selector: string, parent: ParentNode = document) => parent.querySelector<T>(selector)!;
+  const login = find<HTMLFormElement>('[data-login]');
+  const logout = find<HTMLButtonElement>('[data-logout]');
+  const error = find('[data-error]');
+  const loading = find('[data-loading]');
+  const dashboard = find('[data-dashboard]');
+  const filter = find<HTMLInputElement>('[data-pending-only]');
+  const copy = find<HTMLButtonElement>('[data-copy]');
+  const copyResult = find('[data-copy-result]');
+  const list = find('[data-reservations]');
+  const template = find<HTMLTemplateElement>('[data-record-template]');
+  const date = new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Madrid' });
+  const byId = new Map(products.map(product => [product.id, product.name.es]));
+  const price = (cents: number) => formatPrice(cents, 'es');
+  let records: Reservation[] = [];
+  let copyText = '';
+
+  function showError(message = '') {
+    error.textContent = message;
+    error.hidden = !message;
+  }
+
+  function showLogin(focus = false) {
+    records = [];
+    copyText = '';
+    list.replaceChildren();
+    copyResult.hidden = true;
+    dashboard.hidden = logout.hidden = loading.hidden = true;
+    login.hidden = false;
+    if (focus) find('input', login).focus();
+  }
+
+  function renderBreakdown() {
+    const { counts, included, total } = supplierBreakdown(records, filter.checked);
+    for (const { id, qty } of counts) find(`[data-kit="${id}"]`).textContent = String(qty);
+    const summary = `${total} ${total === 1 ? 'kit' : 'kits'} · ${included} ${included === 1 ? 'reserva incluida' : 'reservas incluidas'}`;
+    find('[data-kit-total]').textContent = summary;
+    copyText = ['Pedido al proveedor', ...counts.map(({ id, qty }) => `${byId.get(id)}: ${qty}`), `Total: ${total}`].join('\n');
+    copyResult.hidden = true;
+  }
+
+  function renderRecord(reservation: Reservation) {
+    const node = template.content.cloneNode(true) as DocumentFragment;
+    const set = (selector: string, value: string) => { find(selector, node).textContent = value; };
+    const status = find('[data-status]', node);
+    const time = find<HTMLTimeElement>('time', node);
+    time.dateTime = reservation.created_at;
+    time.textContent = date.format(new Date(reservation.created_at));
+    set('[data-name]', reservation.name);
+    set('[data-reference]', `#${reservation.id}`);
+    set('[data-language]', reservation.language === 'es' ? 'ES' : 'EN');
+    const email = document.createElement('a');
+    email.href = `mailto:${encodeURIComponent(reservation.email)}`;
+    email.textContent = reservation.email;
+    const phone = document.createElement('a');
+    phone.href = `tel:${reservation.phone.replace(/[^+\d]/g, '')}`;
+    phone.textContent = reservation.phone;
+    find('[data-contact]', node).append(email, document.createElement('br'), phone);
+    set('[data-delivery]', reservation.delivery === 'pickup' ? 'En mano en la academia'
+      : `Envío · ${reservation.street}, ${reservation.postal_code} ${reservation.city}`);
+    set('[data-notes]', reservation.notes);
+    find('[data-notes-title]', node).hidden = find('[data-notes]', node).hidden = !reservation.notes;
+    for (const item of reservation.items) {
+      const row = document.createElement('li');
+      row.className = 'line';
+      const name = document.createElement('span');
+      name.textContent = `${item.qty} × ${byId.get(item.id)}`;
+      const amount = document.createElement('span');
+      amount.textContent = price(item.qty * item.unitPrice);
+      row.append(name, amount);
+      find('[data-items]', node).append(row);
+    }
+    find('[data-subtotal-row]', node).hidden = find('[data-shipping-row]', node).hidden = reservation.shipping === 0;
+    set('[data-subtotal]', price(reservation.subtotal));
+    set('[data-shipping]', price(reservation.shipping));
+    set('[data-total]', price(reservation.subtotal + reservation.shipping));
+    const form = find<HTMLFormElement>('[data-update]', node);
+    const select = find<HTMLSelectElement>('select', form);
+    const checkbox = find<HTMLInputElement>('input', form);
+    const save = find<HTMLButtonElement>('button', form);
+    const result = find('[role="status"]', form);
+    select.value = reservation.status;
+    checkbox.checked = !!reservation.supplier_ordered;
+    const markStatus = () => {
+      status.textContent = statuses[reservation.status];
+      status.dataset.state = reservation.status;
+    };
+    markStatus();
+    const changed = () => select.value !== reservation.status || Number(checkbox.checked) !== reservation.supplier_ordered;
+    form.addEventListener('change', () => {
+      result.hidden = true;
+      save.disabled = !changed();
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (save.disabled || !changed()) return;
+      const nextStatus = select.value as Reservation['status'];
+      const supplierOrdered = checkbox.checked;
+      save.disabled = select.disabled = checkbox.disabled = true;
+      try {
+        const response = await post({
+          action: 'update', id: reservation.id,
+          ...(nextStatus === reservation.status ? {} : { status: nextStatus }),
+          ...(Number(supplierOrdered) === reservation.supplier_ordered ? {} : { supplierOrdered }),
+        });
+        if (response.status === 401) {
+          showLogin(true);
+          showError('Tu sesión ha caducado. Vuelve a entrar.');
+          return;
+        }
+        if (!response.ok) throw new Error();
+        reservation.status = nextStatus;
+        reservation.supplier_ordered = supplierOrdered ? 1 : 0;
+        markStatus();
+        renderBreakdown();
+        result.textContent = 'Cambios guardados.';
+      } catch {
+        result.textContent = 'No se guardaron los cambios. Inténtalo de nuevo.';
+      } finally {
+        result.hidden = false;
+        select.disabled = checkbox.disabled = false;
+        save.disabled = !changed();
+      }
+    });
+    return node;
+  }
+
+  function post(data: unknown) {
+    return fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  }
+
+  async function start(afterLogin = false) {
+    try {
+      const response = await fetch('/api/admin');
+      if (response.status === 401) {
+        showLogin(afterLogin);
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      records = data.reservations;
+      list.replaceChildren(...records.map(renderRecord));
+      find('[data-count]').textContent = `${records.length} ${records.length === 1 ? 'reserva' : 'reservas'}`;
+      find('[data-empty]').hidden = records.length > 0;
+      renderBreakdown();
+      login.hidden = true;
+      dashboard.hidden = logout.hidden = false;
+      if (afterLogin) logout.focus();
+    } catch {
+      showError('No se pudo cargar la administración. Recarga la página para intentarlo de nuevo.');
+    } finally {
+      loading.hidden = true;
+    }
+  }
+
+  login.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = find<HTMLButtonElement>('button', login);
+    if (button.disabled) return;
+    const input = find<HTMLInputElement>('input', login);
+    button.disabled = input.disabled = true;
+    showError();
+    try {
+      const response = await post({ action: 'login', password: input.value });
+      if (response.status === 401) showError('La contraseña no es correcta.');
+      else if (response.status === 429) showError('Demasiados intentos. Espera unos minutos y vuelve a probar.');
+      else if (!response.ok) throw new Error();
+      else {
+        login.hidden = true;
+        loading.hidden = false;
+        await start(true);
+      }
+    } catch {
+      showError('No se pudo iniciar sesión. Inténtalo de nuevo.');
+    } finally {
+      input.value = '';
+      button.disabled = input.disabled = false;
+      if (!login.hidden) input.focus();
+    }
+  });
+
+  logout.addEventListener('click', async () => {
+    logout.disabled = true;
+    showError();
+    try {
+      if (!(await post({ action: 'logout' })).ok) throw new Error();
+      showLogin(true);
+    } catch {
+      showError('No se pudo cerrar la sesión. Inténtalo de nuevo.');
+    } finally {
+      logout.disabled = false;
+    }
+  });
+
+  filter.addEventListener('change', renderBreakdown);
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(copyText);
+      copyResult.textContent = 'Desglose copiado.';
+    } catch {
+      copyResult.textContent = 'No se pudo copiar el desglose. Puedes seleccionar las cantidades arriba.';
+    }
+    copyResult.hidden = false;
+  });
+  void start();
+</script>
+
+<style is:global>
+  body:has(.admin) {
+    --paper: #f5f5f5; --card: #fff; --ink: #202020; --muted: #545454; --line: #ddd; --focus: #555;
+    --field: #aaa; --dark-hover: #424242; --error: #862828;
+  }
+  .admin { width: min(100% - 32px, 56rem); margin: auto; padding-block: clamp(24px, 5vw, 56px); font-size: .9rem; }
+  .admin a { text-decoration: underline; text-underline-offset: .16em; }
+  .admin-header, .admin .section-header, .admin .record-header { display: flex; justify-content: space-between; align-items: start; gap: 12px 24px; flex-wrap: wrap; }
+  .admin-header { margin-bottom: 28px; }
+  .admin-header .brand { color: var(--muted); font-weight: 650; font-size: .72rem; letter-spacing: .08em; }
+  .admin-header .brand span { margin-inline: 4px; }
+  .admin h1 { font-size: clamp(2rem, 5vw, 2.8rem); letter-spacing: -.04em; line-height: 1.2; margin-block: 3px 7px; }
+  .admin h2 { font-size: 1.24rem; line-height: 1.22; letter-spacing: -.02em; }
+  .admin h3 { font-size: 1.1rem; overflow-wrap: anywhere; }
+  .admin .muted { color: var(--muted); }
+  .admin .dashboard { display: grid; gap: 24px; }
+  .admin .surface { background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 1px 2px #00000009; }
+  .admin .supplier, .admin .login, .admin .list-header, .admin .record, .admin .empty { padding: clamp(14px, 3vw, 24px); }
+  .admin .section-header p { margin-top: 4px; }
+  .admin .supplier .section-header > div { max-width: 34rem; }
+  .admin .secondary { border: 1px solid var(--field); border-radius: 7px; min-height: 40px; padding: 6px 12px; font-weight: 600; }
+  .admin .secondary:hover:enabled { background: var(--paper); }
+  .admin button:disabled { opacity: .65; }
+  .admin .button-dark:hover:enabled { background: var(--dark-hover); }
+  .admin .kit-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 6px; border-block: 1px solid var(--line); }
+  .admin .kit-grid div { display: grid; align-content: space-between; gap: 3px; min-width: 0; padding: 10px 8px; }
+  .admin .kit-grid dt { font-size: .78rem; color: var(--muted); }
+  .admin .kit-grid dd { font-size: 1.5rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .admin .totals { font-weight: 600; margin-top: 9px; }
+  .admin .record, .admin .empty { border-top: 1px solid var(--line); }
+  .admin .meta { font-size: .8rem; margin-top: 3px; }
+  .admin .status { padding: 3px 8px; background: var(--paper); border: 1px solid var(--line); border-radius: 999px; font-size: .8rem; font-weight: 650; }
+  .admin .record-details { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 14px 28px; margin-block: 16px; overflow-wrap: anywhere; }
+  .admin .record-details dt, .admin .detail-title { font-weight: 650; margin-bottom: 3px; }
+  .admin .record-details dd + dt { margin-top: 9px; }
+  .admin .record-details dd { white-space: pre-line; }
+  .admin .line { display: flex; justify-content: space-between; gap: 12px; margin-block: 3px; }
+  .admin .line span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .admin .record-total { font-weight: 650; border-top: 1px solid var(--line); padding-top: 5px; margin-top: 6px; }
+  .admin .record-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 15px; }
+  .admin .toggle, .admin .status-control { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+  .admin .toggle input { width: 17px; height: 17px; flex: none; accent-color: var(--ink); }
+  .admin input[type="password"], .admin select { min-height: 40px; border: 1px solid var(--field); border-radius: 7px; padding-inline: 8px; background: var(--card); font-size: 1rem; }
+  .admin input:focus-visible, .admin select:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+  .admin .login { max-width: 25rem; display: grid; justify-items: start; gap: 13px; }
+  .admin .login label { display: grid; gap: 4px; width: 100%; }
+  .admin .error { color: var(--error); margin-block: 0 12px; }
+  @media (max-width: 600px) {
+    .admin .kit-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .admin .kit-grid div:nth-child(n+4) { border-top: 1px solid var(--line); }
+    .admin .record-details { grid-template-columns: minmax(0, 1fr); }
+    .admin .record-actions .status-control { flex: 1 0 100%; }
+  }
+  @media (prefers-color-scheme: dark) {
+    body:has(.admin) {
+      color-scheme: dark;
+      --paper: #171717; --card: #222; --ink: #f1f1f1; --muted: #c0c0c0; --line: #444; --focus: #ccc;
+      --field: #777; --dark-hover: #ccc; --error: #ffb5b5;
+    }
+  }
+</style>
