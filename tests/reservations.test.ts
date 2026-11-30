@@ -15,6 +15,11 @@ test('snapshots catalog prices, normalizes contact data and does not retain pick
   expect(validateReservation({ ...pickup, total: 2 })).toEqual({ error: 'price_changed' });
 });
 
+test('normalizes pasted Unicode spaces and dashes in phone numbers', () => {
+  const phone = '+34\u00a0600\u202f123\u2011456';
+  expect(validateReservation({ ...pickup, phone }).value?.phone).toBe('+34 600 123-456');
+});
+
 test.each([
   { language: 'fr' }, { delivery: 'elsewhere' }, { email: 'invalid' }, { phone: 'abc' }, { name: ' ' },
   { items: [] }, { items: [{ id: 'unknown', qty: 1 }] }, { items: [{ id: '__proto__', qty: 1 }] },

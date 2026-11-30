@@ -40,7 +40,7 @@ export function validateReservation(input: unknown) {
   const { language, delivery } = data;
   const name = bounded(data.name, 120);
   const email = bounded(data.email, 254);
-  const phone = bounded(data.phone, 30);
+  const phone = bounded(data.phone, 30)?.replace(/\p{Zs}/gu, ' ').replace(/\p{Pd}/gu, '-');
   const notes = bounded(data.notes ?? '', 1000);
   if ((language !== 'en' && language !== 'es') || (delivery !== 'shipping' && delivery !== 'pickup')
     || !name || !email || !/^[^\s@]+@[^\s@]+$/.test(email)
