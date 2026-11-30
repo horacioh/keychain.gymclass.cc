@@ -13,6 +13,7 @@ const confirmationCopy = {
     description: 'Confirm your email address to send your reservation for review. Nothing will be charged.',
     button: 'Confirm reservation',
     expiredTitle: 'This link has expired',
+    supersededTitle: 'This link has been replaced',
     expiredDescription: 'Request another link to verify the same reservation. You do not need to place a new one.',
     resend: 'Send me another link',
   },
@@ -21,10 +22,16 @@ const confirmationCopy = {
     description: 'Confirma tu correo electrónico para que pueda revisar tu reserva. No se hará ningún cargo.',
     button: 'Confirmar reserva',
     expiredTitle: 'El enlace ha caducado',
+    supersededTitle: 'Este enlace ha sido reemplazado',
     expiredDescription: 'Pide otro enlace para verificar la misma reserva. No necesitas hacer una nueva.',
     resend: 'Enviarme otro enlace',
   },
 };
+
+async function isSuperseded(db: Env['RESERVATIONS_DB'], claims: { key: string; expires: number }) {
+  return !!await db.prepare(`SELECT 1 FROM reservations WHERE idempotency_key = ?
+    AND status = 'sin_verificar' AND verification_expires_at <> ?`).bind(claims.key, claims.expires).first();
+}
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const url = new URL(request.url);
@@ -33,10 +40,19 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const candidate = url.searchParams.get('token') ?? '';
   const token = /^[a-f0-9.-]{1,128}$/.test(candidate) ? candidate : '';
   const secret = env.RESERVATION_SIGNING_SECRET;
-  const claims = secret && token ? await verifyConfirmationSignature(token, secret) : null;
-  const expired = !!claims && claims.expires <= Math.floor(Date.now() / 1000);
-  const title = expired ? text.expiredTitle : text.title;
-  const description = expired ? text.expiredDescription : text.description;
+  let renewalTitle: string | undefined;
+  try {
+    const claims = secret && token ? await verifyConfirmationSignature(token, secret) : null;
+    if (claims) {
+      if (claims.expires <= Math.floor(Date.now() / 1000)) renewalTitle = text.expiredTitle;
+      else if (await isSuperseded(env.RESERVATIONS_DB, claims)) renewalTitle = text.supersededTitle;
+    }
+  } catch {
+    console.error('[reservation-confirmation] Could not load the confirmation link.');
+    return redirect(language === 'es' ? '/es/' : '/', 'unavailable');
+  }
+  const title = renewalTitle ?? text.title;
+  const description = renewalTitle ? text.expiredDescription : text.description;
   return new Response(`<!doctype html>
 <html lang="${language}">
 <head>
@@ -64,8 +80,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     <form method="post" action="/api/confirm-reservation">
       <input type="hidden" name="token" value="${token}">
       <input type="hidden" name="lang" value="${language}">
-      ${expired ? '' : `<button type="submit">${text.button}</button>`}
-      <button type="submit" name="action" value="resend"${expired ? '' : ' class="secondary"'}>${text.resend}</button>
+      ${renewalTitle ? '' : `<button type="submit">${text.button}</button>`}
+      <button type="submit" name="action" value="resend"${renewalTitle ? '' : ' class="secondary"'}>${text.resend}</button>
     </form>
   </main>
 </body>
@@ -98,17 +114,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     const now = Math.floor(Date.now() / 1000);
     try {
       const claims = await verifyConfirmationSignature(token, secret);
-      if (claims && claims.expires > now) {
+      if (claims && claims.expires <= now) return redirectToLink(token, home);
+      if (claims) {
         const from = 'sin_verificar';
         const next = verifyEmailStatus(from);
         const update = await db.prepare(`UPDATE reservations SET status = ?, verified_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
           WHERE idempotency_key = ? AND status = ? AND verification_expires_at = ? AND verification_expires_at > ?`)
           .bind(next, claims.key, from, claims.expires, now).run();
         if (update.meta.changes === 1) result = 'confirmed';
-      } else if (claims) {
-        const url = new URL(request.url);
-        url.search = new URLSearchParams({ token, lang: home === '/es/' ? 'es' : 'en' }).toString();
-        return new Response(null, { status: 303, headers: { ...privateHeaders, Location: url.pathname + url.search } }) as unknown as WorkerResponse;
+        else if (await isSuperseded(db, claims)) return redirectToLink(token, home);
       }
     } catch {
       console.error('[reservation-confirmation] Could not verify the reservation.');
@@ -117,6 +131,14 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
   return redirect(home, result);
 };
+
+function redirectToLink(token: string, home: string) {
+  const query = new URLSearchParams({ token, lang: home === '/es/' ? 'es' : 'en' });
+  return new Response(null, {
+    status: 303,
+    headers: { ...privateHeaders, Location: `/api/confirm-reservation?${query}` },
+  }) as unknown as WorkerResponse;
+}
 
 function redirect(home: string, result: string) {
   return new Response(null, {

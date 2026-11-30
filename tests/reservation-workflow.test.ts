@@ -151,8 +151,12 @@ const mailEnv = {
 test('customer and admin renew the same reservation, share cooldown, and invalidate old links', async () => {
   const { sql, db } = database();
   const env = { ...mailEnv, RESERVATIONS_DB: db };
-  const id = seedUnverified(sql, key, now - 100, now + 20);
-  const old = await createConfirmationToken(key, now + 20, secret);
+  const id = seedUnverified(sql, key, now - 100, now + 3600);
+  const old = await createConfirmationToken(key, now + 3600, secret);
+  const oldPath = `/api/confirm-reservation?token=${old}&lang=es`;
+  const open = (path: string) => openConfirmation({
+    request: new Request(url + path), env,
+  } as unknown as Parameters<typeof openConfirmation>[0]);
   const customer = (token: string, action = 'resend') => confirm({
     request: new Request(url + '/api/confirm-reservation', { method: 'POST', body: new URLSearchParams({ token, lang: 'es', action }) }),
     env,
@@ -172,13 +176,23 @@ test('customer and admin renew the same reservation, share cooldown, and invalid
     links.push(mail.text.match(/https:\/\/[^\n ]+/)[0]);
     return Response.json({ id: 'mail' });
   }, async () => {
+    expect(await (await open(oldPath)).text()).toContain('>Confirmar reserva</button>');
     const [a, b] = await Promise.all([customer(old), customer(old)]);
     expect(a.headers.get('Location')).toBe('/es/reservation/link-requested/');
     expect(b.headers.get('Location')).toBe(a.headers.get('Location'));
     expect((await customer('fake')).headers.get('Location')).toBe(a.headers.get('Location'));
     expect(links).toHaveLength(1);
     expect((await admin(refresh, cookie)).status).toBe(409);
-    expect((await customer(old, 'confirm')).headers.get('Location')).toBe('/es/reservation/invalid/');
+    const superseded = await (await open(oldPath)).text();
+    expect(superseded).toContain('Este enlace ha sido reemplazado');
+    expect(superseded).toContain('name="action" value="resend">Enviarme otro enlace</button>');
+    expect(superseded).not.toContain('>Confirmar reserva</button>');
+    expect(superseded).toContain(`name="token" value="${old}"`);
+    const stalePost = await customer(old, 'confirm');
+    expect(stalePost.status).toBe(303);
+    expect(stalePost.headers.get('Location')).toBe(oldPath);
+    expect(await (await open(stalePost.headers.get('Location')!)).text()).toBe(superseded);
+    expect(sql.query('SELECT status FROM reservations WHERE id = ?').get(id)).toEqual({ status: 'sin_verificar' });
     sql.run('UPDATE reservations SET last_link_renewal_at = ? WHERE id = ?', [now - 310, id]);
     expect((await admin(refresh, cookie)).status).toBe(200);
     expect(links).toHaveLength(2);
