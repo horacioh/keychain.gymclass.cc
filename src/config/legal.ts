@@ -1,4 +1,5 @@
 import type { Language } from './products';
+import { academy, academyPickup } from './academy';
 
 export const legalDocuments = ['notice', 'terms', 'privacy'] as const;
 export type LegalDocument = (typeof legalDocuments)[number];
@@ -25,9 +26,7 @@ const operator: Record<Language, Operator> = {
 const en = operator.en;
 const es = operator.es;
 const privacy = { label: 'info@gymclass.cc', href: 'mailto:info@gymclass.cc' };
-const academy = { label: 'Circle Academy', href: 'https://circleacademy.es/' };
 const aepd = { label: 'AEPD', href: 'https://www.aepd.es/' };
-const pickup = 'Circle Academy, Carrer de Ferrer de Blanes, 5, Gràcia, 08012 Barcelona';
 
 type Section = { heading: string; paragraphs: string[]; link?: { label: string; href: string } };
 type LegalPage = { title: string; description: string; sections: Section[] };
@@ -52,15 +51,14 @@ export const legalCopy: Record<Language, Record<LegalDocument, LegalPage>> = {
       sections: [
         { heading: 'Seller and prices', paragraphs: [
           `The seller is ${en.name}, address: ${en.address}. Contact: ${en.email}.`,
-          'Prices are in euros. The reservation form shows the estimated total before you submit it, including shipping when selected.',
+          'Prices are in euros. The reservation form shows the estimated total before you submit it.',
         ] },
         { heading: 'Reservations', paragraphs: [
           'Submitting the form requests a reservation. The site does not accept payment, collect card details or charge you. We will contact you to confirm availability and agree on delivery and payment separately.',
         ] },
-        { heading: 'Pickup and delivery', paragraphs: [
-          `Free pickup is available at ${pickup}. We will arrange pickup with you.`,
-          'Postal delivery is available only in mainland Spain. We do not ship to the Balearic Islands, Canary Islands, Ceuta or Melilla. The form shows the shipping fee before you submit your reservation.',
-          'For postal orders, we deliver no later than 30 calendar days after acceptance unless we agree otherwise with you.',
+        { heading: 'Pickup at the academy', paragraphs: [
+          academyPickup.en,
+          'Pickup is free. We will arrange it with you.',
         ], link: academy },
         { heading: 'Right of withdrawal', paragraphs: [
           `If you are a consumer, you may withdraw without giving a reason within 14 calendar days of receiving the goods. To withdraw, email ${en.email} or send a clear statement to our contact address before the deadline. You can use the form below, but it is not required.`,
@@ -92,10 +90,10 @@ Date:
           `${en.name} is the controller. Its contact address is ${en.address}. Use the email below for privacy and data rights requests.`,
         ], link: privacy },
         { heading: 'Data and why we use it', paragraphs: [
-          'When you request a reservation, we collect your name, email, phone, shipping address if applicable, selected items and any notes you leave. We use them to review the reservation, contact you, and arrange delivery or pickup. The legal basis is taking steps at your request and, if you later buy, performing the sales contract. We also keep records where the law requires it. The form does not ask for payment details.',
+          'When you request a reservation, we collect your name, email, phone, selected items and any notes you leave. We use them to review the reservation, contact you, and arrange pickup. The legal basis is taking steps at your request and, if you later buy, performing the sales contract. We also keep records where the law requires it. The form does not ask for payment details.',
         ] },
         { heading: 'Service providers and international transfers', paragraphs: [
-          'Cloudflare hosts the site, stores reservations and provides the Turnstile automated-abuse check. The transactional email provider receives your email address to send the verification link. For shipped orders, we share the delivery details needed by the postal service.',
+          'Cloudflare hosts the site, stores reservations and provides the Turnstile automated-abuse check. We use a transactional email provider to send you the verification link and notify the operator of new reservations with your name, phone number and order details.',
           'Where GDPR transfer rules apply to service providers, transfers are subject to applicable safeguards. You can contact us for information about those safeguards.',
         ] },
         { heading: 'Storefront analytics', paragraphs: [
@@ -133,15 +131,14 @@ Date:
       sections: [
         { heading: 'Vendedor y precios', paragraphs: [
           `El vendedor es ${es.name}. Domicilio: ${es.address}. Contacto: ${es.email}.`,
-          'Los precios se muestran en euros. Antes de enviar la reserva, el formulario muestra el total estimado, incluidos los gastos de envío si se elige esa opción.',
+          'Los precios se muestran en euros. Antes de enviar la reserva, el formulario muestra el total estimado.',
         ] },
         { heading: 'Reservas', paragraphs: [
           'Al enviar el formulario solicitas una reserva. La web no acepta pagos, no recoge datos de tarjeta ni realiza cobros. Nos pondremos en contacto contigo para confirmar la disponibilidad y acordar la entrega y el pago por separado.',
         ] },
-        { heading: 'Recogida y entrega', paragraphs: [
-          `Puedes recoger tu pedido gratis en ${pickup}. Acordaremos contigo la recogida.`,
-          'El envío postal solo está disponible en España peninsular. No enviamos a Baleares, Canarias, Ceuta o Melilla. El formulario muestra el coste de envío antes de enviar la reserva.',
-          'Los pedidos con envío se entregan como máximo en 30 días naturales desde su aceptación, salvo que acordemos otro plazo contigo.',
+        { heading: 'Entrega en la academia', paragraphs: [
+          academyPickup.es,
+          'La recogida es gratuita. Acordaremos contigo cuándo recoger el pedido.',
         ], link: academy },
         { heading: 'Derecho de desistimiento', paragraphs: [
           `Si eres consumidor, puedes desistir sin indicar el motivo en un plazo de 14 días naturales desde la recepción de los bienes. Para desistir, escribe a ${es.email} o envía una declaración inequívoca a nuestro domicilio de contacto antes de que venza el plazo. Puedes usar el formulario de abajo, pero no es obligatorio.`,
@@ -173,10 +170,10 @@ Fecha:
           `El responsable del tratamiento es ${es.name}. Su domicilio de contacto es ${es.address}. Utiliza el correo de abajo para consultas de privacidad y solicitudes de ejercicio de derechos.`,
         ], link: privacy },
         { heading: 'Qué datos usamos y para qué', paragraphs: [
-          'Al solicitar una reserva, recogemos tu nombre, correo, teléfono, dirección si eliges envío, los artículos elegidos y las notas que dejes. Usamos estos datos para revisar la reserva, contactar contigo y organizar la entrega o recogida. La base jurídica son las medidas precontractuales solicitadas y, si después compras, la ejecución del contrato. También conservamos registros cuando exista una obligación legal. El formulario no pide datos de pago.',
+          'Al solicitar una reserva, recogemos tu nombre, correo, teléfono, los artículos elegidos y las notas que dejes. Usamos estos datos para revisar la reserva, contactar contigo y organizar la recogida. La base jurídica son las medidas precontractuales solicitadas y, si después compras, la ejecución del contrato. También conservamos registros cuando exista una obligación legal. El formulario no pide datos de pago.',
         ] },
         { heading: 'Proveedores y transferencias internacionales', paragraphs: [
-          'Cloudflare aloja el sitio web, almacena las reservas y proporciona Turnstile para prevenir el abuso automatizado. El proveedor de correo transaccional recibe tu dirección de correo para enviarte el enlace de verificación. Para los pedidos con envío, compartimos con el servicio postal los datos necesarios para la entrega.',
+          'Cloudflare aloja el sitio web, almacena las reservas y proporciona Turnstile para prevenir el abuso automatizado. Usamos un proveedor de correo transaccional para enviarte el enlace de verificación y avisar al responsable de las nuevas reservas con tu nombre, teléfono y los detalles del pedido.',
           'Cuando sean aplicables las reglas del RGPD sobre transferencias a proveedores, se aplicarán las garantías correspondientes. Puedes escribirnos para consultar las garantías aplicables.',
         ] },
         { heading: 'Analítica de la tienda', paragraphs: [

@@ -1,5 +1,6 @@
 ---
 import Site from '../layouts/Site.astro';
+import ReservationReceipt from './ReservationReceipt.astro';
 import { copy } from '../config/copy';
 import type { Language } from '../config/products';
 
@@ -9,9 +10,9 @@ const t = copy[language];
 const [title, description] = t.confirmation[result];
 ---
 <Site language={language} title={title} description={description} otherRoute={`${t.otherHome}reservation/${result}/`} noindex>
-  <main class="wrap thanks">
+  {result === 'confirmed' ? <ReservationReceipt language={language} stage="verified" /> : <main class="wrap thanks">
     <h1>{title}</h1>
     <p>{description}</p>
     <a class="button button-dark" href={`${t.home}#shop`}>{t.back} <span aria-hidden="true">↗</span></a>
-  </main>
+  </main>}
 </Site>

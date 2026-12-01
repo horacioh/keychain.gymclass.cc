@@ -1,8 +1,10 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
+import type { ReservationReceipt } from '../../src/config/reservation-receipt';
 import { flagPossibleDuplicates, type Reservation } from '../../src/config/reservations';
 import { adminStatusOptions, statuses, type Status } from '../../src/config/reservation-status';
 import { createSession, endSession, isAuthenticated, passwordMatches, registerLoginAttempt } from '../lib/admin';
 import { json, readJson, sameOrigin, type Env } from '../lib/http';
+import { sendOrderConfirmedEmail } from '../lib/reservation-mail';
 import { renewReservationLink } from '../lib/reservation-renewal';
 
 type ReservationRow = Omit<Reservation, 'items' | 'possible_duplicate'> & { items: string };
@@ -22,7 +24,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   }
 };
 
-export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   if (!sameOrigin(request)) return json({ error: 'forbidden' }, 403);
   const { ADMIN_PASSWORD: password, RESERVATIONS_DB: db } = env;
   if (!password) return json({ error: 'unavailable' }, 503);
@@ -57,10 +59,18 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     if (row.status === 'sin_verificar' || (status !== undefined && !adminStatusOptions(row.status).includes(status as Status))) {
       return json({ error: 'invalid_transition' }, 409);
     }
-    const { meta } = await db.prepare(`UPDATE reservations SET status = coalesce(?, status),
-      supplier_ordered = coalesce(?, supplier_ordered) WHERE id = ? AND status = ?`)
-      .bind(status ?? null, supplierOrdered === undefined ? null : Number(supplierOrdered), id, row.status).run();
-    return meta.changes ? json({ ok: true }) : json({ error: 'stale_status' }, 409);
+    const updated = await db.prepare(`UPDATE reservations SET status = coalesce(?, status),
+      supplier_ordered = coalesce(?, supplier_ordered) WHERE id = ? AND status = ?
+      RETURNING id, created_at, name, email, phone, notes, language, items, subtotal, shipping`)
+      .bind(status ?? null, supplierOrdered === undefined ? null : Number(supplierOrdered), id, row.status)
+      .first<ReservationReceipt & Pick<ReservationRow, 'language'>>();
+    if (!updated) return json({ error: 'stale_status' }, 409);
+    if (status === 'confirmado' && row.status !== 'confirmado') {
+      waitUntil(sendOrderConfirmedEmail(env, updated.email, updated.language, updated).catch(() => {
+        console.error('[admin] Could not send the order confirmation email.');
+      }));
+    }
+    return json({ ok: true });
   } catch {
     console.error('[admin] Could not complete request.');
     return json({ error: 'unavailable' }, 503);

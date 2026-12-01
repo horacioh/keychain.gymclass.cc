@@ -1,4 +1,5 @@
-import { getUnitPrice, MAX_QUANTITY, products, SHIPPING_PRICE, type Language, type ProductId } from './products';
+import { normalizePhone } from './phone';
+import { getUnitPrice, MAX_QUANTITY, products, type Language, type ProductId } from './products';
 import type { Status } from './reservation-status';
 
 export type ReservationInput = NonNullable<ReturnType<typeof validateReservation>['value']>;
@@ -30,32 +31,30 @@ export function isReservationExpired(reservation: Pick<Reservation, 'status' | '
 }
 
 const productIds = new Set<string>(products.map(({ id }) => id));
-const mainlandPostcode = /^(?:0[1-6]|0[89]|[1-2][0-9]|3[0-4679]|4[0-9]|50)[0-9]{3}$/;
 
 function bounded(value: unknown, limit: number) {
   return typeof value === 'string' && value.length <= limit ? value.trim() : null;
+}
+
+function normalizeName(value: unknown) {
+  if (typeof value !== 'string' || value.length > 120) return null;
+  return value.replace(/\p{Cc}/gu, char => /\p{White_Space}/u.test(char) ? ' ' : '')
+    .replace(/\p{White_Space}+/gu, ' ').replace(/^ +| +$/g, '');
 }
 
 export function validateReservation(input: unknown) {
   if (!input || typeof input !== 'object') return { error: 'invalid' } as const;
   const data = input as Record<string, unknown>;
   const { language, delivery } = data;
-  const name = bounded(data.name, 120);
+  const name = normalizeName(data.name);
   const email = bounded(data.email, 254);
-  const phone = bounded(data.phone, 30)?.replace(/\p{Zs}/gu, ' ').replace(/\p{Pd}/gu, '-');
+  const phone = normalizePhone(data.phoneCode, data.phone);
   const notes = bounded(data.notes ?? '', 1000);
-  if ((language !== 'en' && language !== 'es') || (delivery !== 'shipping' && delivery !== 'pickup')
-    || !name || !email || !/^[^\s@]+@[^\s@]+$/.test(email)
-    || !phone || !/^[+0-9(). \-]+$/.test(phone) || phone.replace(/\D/g, '').length < 7
+  if ((language !== 'en' && language !== 'es') || (delivery !== undefined && delivery !== 'pickup')
+    || !name || !email || !/^[^\s@\p{Cc}\p{Cf}]+@[^\s@\p{Cc}\p{Cf}]+$/u.test(email)
+    || !phone
     || notes === null || !Array.isArray(data.items) || !data.items.length || data.items.length > products.length) {
     return { error: 'invalid' } as const;
-  }
-  const street = delivery === 'shipping' ? bounded(data.street, 200) : null;
-  const postalCode = delivery === 'shipping' ? bounded(data.postalCode, 5) : null;
-  const city = delivery === 'shipping' ? bounded(data.city, 100) : null;
-  if (delivery === 'shipping') {
-    if (!postalCode || !mainlandPostcode.test(postalCode)) return { error: 'postcode' } as const;
-    if (!street || !city) return { error: 'invalid' } as const;
   }
   const items: Item[] = [];
   const seen = new Set<ProductId>();
@@ -68,10 +67,10 @@ export function validateReservation(input: unknown) {
     items.push({ id: item.id, qty: item.qty, unitPrice: getUnitPrice(item.id) });
   }
   const subtotal = items.reduce((sum, { qty, unitPrice }) => sum + qty * unitPrice, 0);
-  const shipping = delivery === 'shipping' ? SHIPPING_PRICE : 0;
   if (!Number.isSafeInteger(data.total)) return { error: 'invalid' } as const;
-  if (data.total !== subtotal + shipping) return { error: 'price_changed' } as const;
-  return { value: { language, name, email, phone, delivery, street, postalCode, city, notes, items, subtotal, shipping } };
+  if (data.total !== subtotal) return { error: 'price_changed' } as const;
+  return { value: { language, name, email, phone, delivery: 'pickup' as const, street: null,
+    postalCode: null, city: null, notes, items, subtotal, shipping: 0 } };
 }
 
 export function flagPossibleDuplicates<T extends Pick<Reservation, 'id' | 'email' | 'items' | 'created_at'>>(newestFirst: readonly T[]) {

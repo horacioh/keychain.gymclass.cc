@@ -1,0 +1,47 @@
+---
+import { receiptResponsive, reservationReceiptContent, type ReceiptStage } from '../config/reservation-receipt';
+import type { Language } from '../config/products';
+
+interface Props { language: Language; stage: ReceiptStage }
+const { language, stage } = Astro.props;
+const { html } = reservationReceiptContent(language, stage);
+---
+<main class="reservation-receipt" data-receipt-language={stage === 'received' ? language : undefined} set:html={html} />
+<style is:inline set:html={receiptResponsive}></style>
+<style>
+  .reservation-receipt { padding: clamp(22px, 5vw, 58px) 12px; }
+  .reservation-receipt :global(a:hover) { text-decoration: underline !important; }
+</style>
+<script>
+  import { reservationReceiptContent } from '../config/reservation-receipt';
+  import { readReservationReceipt } from '../config/reservation-receipt-storage';
+  import type { Language } from '../config/products';
+
+  const target = document.querySelector<HTMLElement>('[data-receipt-language]');
+  if (target) {
+    const language = target.dataset.receiptLanguage as Language;
+    const fallback = target.innerHTML;
+    let timer: number;
+    const render = () => {
+      window.clearTimeout(timer);
+      try {
+        const stored = readReservationReceipt(sessionStorage);
+        if (stored) {
+          target.innerHTML = reservationReceiptContent(language, 'received', stored.receipt).html;
+          timer = window.setTimeout(render, Math.max(0, stored.expiresAt - Date.now()));
+          return;
+        }
+      } catch {}
+      target.innerHTML = fallback;
+    };
+    render();
+    window.addEventListener('pageshow', event => { if (event.persisted) render(); });
+    window.addEventListener('pagehide', () => {
+      window.clearTimeout(timer);
+      target.innerHTML = fallback;
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') render();
+    });
+  }
+</script>
