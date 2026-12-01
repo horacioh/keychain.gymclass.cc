@@ -31,6 +31,8 @@ test('normalizes pasted Unicode spaces and dashes in phone numbers', () => {
 });
 
 test.each([
+  ['+376', '312345', '+376312345'],
+  ['other', '+376 312345', '+376312345'],
   ['+33', '06 12 34 56 78', '+33612345678'],
   ['+44', '07700 900123', '+447700900123'],
   ['+49', '030 12345678', '+493012345678'],
@@ -63,6 +65,9 @@ test.each([
   ['other', '+7 1234567', '+71234567'],
   ['other', '+91 1234567', '+911234567'],
   ['other', '+971 1234567', '+9711234567'],
+  ['other', '+7 1234', '+71234'],
+  ['other', '+61 1234', '+611234'],
+  ['other', '+971 1234', '+9711234'],
   ['other', '+123456789012345', '+123456789012345'],
 ])('accepts international numbers with selection %s and input %s', (phoneCode, phone, expected) => {
   expect(validateReservation({ ...pickup, phoneCode, phone }).value?.phone).toBe(expected);
@@ -74,8 +79,9 @@ test.each([
   { phone: '12345678901234' }, { phoneCode: 'other', phone: '9012345678' },
   { phoneCode: 'other', phone: '+01234567' }, { phone: '+123456' }, { phone: '+1234567890123456' },
   { phone: '+34 600123' }, { phoneCode: 'other', phone: '+44 (0)123456' },
-  { phoneCode: 'other', phone: '+7 123456' }, { phoneCode: 'other', phone: '+61 123456' },
-  { phoneCode: 'other', phone: '+971 123456' },
+  { phoneCode: 'other', phone: '+7 123' }, { phoneCode: 'other', phone: '+61 123' },
+  { phoneCode: 'other', phone: '+971 123' }, { phoneCode: 'other', phone: '+9711234567890123' },
+  { phoneCode: '+376', phone: '31234' }, { phoneCode: '+376', phone: '3123456' },
   { items: [] }, { items: [{ id: 'unknown', qty: 1 }] }, { items: [{ id: '__proto__', qty: 1 }] },
   { items: [{ id: 'white', qty: 21 }] }, { items: [{ id: 'white', qty: 0.5 }] },
   { items: [{ id: 'white', qty: 1 }, { id: 'white', qty: 1 }] },

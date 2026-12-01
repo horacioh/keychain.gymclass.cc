@@ -1,6 +1,6 @@
 export const phoneCountries = [
   ['ES', '34'], ['PT', '351'], ['FR', '33'], ['GB', '44'], ['IT', '39'], ['DE', '49'],
-  ['AR', '54'], ['AT', '43'], ['BE', '32'], ['BO', '591'], ['BR', '55'], ['CA', '1'],
+  ['AD', '376'], ['AR', '54'], ['AT', '43'], ['BE', '32'], ['BO', '591'], ['BR', '55'], ['CA', '1'],
   ['CH', '41'], ['CL', '56'], ['CO', '57'], ['CR', '506'], ['CU', '53'], ['CZ', '420'],
   ['DK', '45'], ['DO', '1'], ['EC', '593'], ['FI', '358'], ['GR', '30'], ['GT', '502'],
   ['HN', '504'], ['IE', '353'], ['LU', '352'], ['MX', '52'], ['NI', '505'], ['NL', '31'],
@@ -15,10 +15,15 @@ const trunkZeroCodes = [
   '+353', '+358', '+380', '+593', '+595',
 ];
 const shortCallingCode = /^\+(?:[17]|20|27|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58])/;
+const nationalLengths: Partial<Record<string, readonly [min: number, max: number]>> = {
+  '+376': [6, 6],
+};
 
 function joinPhone(code: string, national: string, stripTrunk: boolean) {
   const local = stripTrunk ? national.replace(/^0/, '') : national;
-  return /^[0-9]{7,}$/.test(local) && code.length + local.length <= 16 ? code + local : null;
+  const e164Max = 16 - code.length;
+  const [min, max] = nationalLengths[code] ?? [callingCodes.has(code) ? 7 : 4, e164Max];
+  return local.length >= min && local.length <= Math.min(max, e164Max) ? code + local : null;
 }
 
 export function normalizePhone(code: unknown, number: unknown) {
