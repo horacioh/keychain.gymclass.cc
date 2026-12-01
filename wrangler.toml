@@ -5,4 +5,4 @@ compatibility_date = "2026-01-01"
 [[d1_databases]]
 binding = "RESERVATIONS_DB"
 database_name = "keychain-reservations"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "6c6fb4ee-18ec-4228-83a8-5c23e72fed1d"

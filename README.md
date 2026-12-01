@@ -18,7 +18,7 @@ Edit the prices in cents in `src/config/products.ts`. The bundle comparison is c
 
 ## Cloudflare Pages setup
 
-1. In `src/config/legal.ts`, fill the operator placeholders in both languages: legal name, contact address, tax/registration ID if applicable, and support email. Verify the privacy contact and legal copy before publishing.
+1. Verify the operator details, privacy contact, and legal copy in `src/config/legal.ts` for both languages before publishing. Leave the optional registration field unset if it should not be displayed.
 2. Create D1 with `bunx wrangler d1 create keychain-reservations`. Replace the zero `database_id` in `wrangler.toml` with the returned UUID. Keep binding `RESERVATIONS_DB`.
 3. Apply the migration before deploying: `bunx wrangler d1 migrations apply RESERVATIONS_DB --remote`. Keep preview data isolated with a separate D1 database and password.
 4. In the `keychain-gymclass` Pages project's **Settings → Variables and Secrets**, set:

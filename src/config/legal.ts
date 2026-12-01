@@ -16,9 +16,11 @@ export function legalSlug(language: Language, document: LegalDocument) {
   return legalPath(language, document).split('/').at(-2)!;
 }
 
-const operator = {
-  en: { name: '[operator’s legal name]', address: '[contact address]', registration: '[tax or registration ID, if applicable]', email: '[support email]' },
-  es: { name: '[nombre legal del titular]', address: '[domicilio de contacto]', registration: '[NIF o datos registrales, si procede]', email: '[correo de contacto]' },
+type Operator = { name: string; address: string; email: string; registration?: string };
+
+const operator: Record<Language, Operator> = {
+  en: { name: 'Guisselle Marie Quiroga De Croz', address: 'Carrer Gran de Gràcia 78, 1º, 08012 Barcelona, Spain', email: 'reservas@gymclass.cc' },
+  es: { name: 'Guisselle Marie Quiroga De Croz', address: 'Carrer Gran de Gràcia 78, 1º, 08012 Barcelona, España', email: 'reservas@gymclass.cc' },
 };
 const en = operator.en;
 const es = operator.es;
@@ -37,7 +39,7 @@ export const legalCopy: Record<Language, Record<LegalDocument, LegalPage>> = {
       description: 'Who operates the BJJ Keychain storefront and how to contact us.',
       sections: [
         { heading: 'Website operator and seller', paragraphs: [
-          `BJJ Keychain (keychain.gymclass.cc) is operated by ${en.name}. Identification: ${en.registration}. Address: ${en.address}. Contact: ${en.email}.`,
+          `BJJ Keychain (keychain.gymclass.cc) is operated by ${en.name}.${en.registration ? ` Identification: ${en.registration}.` : ''} Address: ${en.address}. Contact: ${en.email}.`,
         ] },
         { heading: 'Buying from this website', paragraphs: [
           'The terms of sale explain how orders, delivery, withdrawal and guarantees work. The privacy notice explains how we handle your personal data.',
@@ -118,7 +120,7 @@ Date:
       description: 'Quién gestiona la tienda BJJ Keychain y cómo contactar con nosotros.',
       sections: [
         { heading: 'Titular del sitio web y vendedor', paragraphs: [
-          `El titular de BJJ Keychain (keychain.gymclass.cc) es ${es.name}. Identificación: ${es.registration}. Domicilio: ${es.address}. Contacto: ${es.email}.`,
+          `El titular de BJJ Keychain (keychain.gymclass.cc) es ${es.name}.${es.registration ? ` Identificación: ${es.registration}.` : ''} Domicilio: ${es.address}. Contacto: ${es.email}.`,
         ] },
         { heading: 'Compras en este sitio web', paragraphs: [
           'Las condiciones de venta explican cómo funcionan los pedidos, la entrega, el desistimiento y la garantía. El aviso de privacidad explica cómo tratamos tus datos personales.',
