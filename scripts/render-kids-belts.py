@@ -86,8 +86,15 @@ def add_light(name, target, position, power, size, color, width=None):
     obj.rotation_euler = (Vector(target) - obj.location).to_track_quat('-Z', 'Y').to_euler()
 
 
-PALETTE = {"grey": "65696d", "yellow": "eca900", "orange": "ec4606", "green": "00623d"}
+PALETTE = {"grey": "65696d", "yellow": "e7dd00", "orange": "d77800", "green": "00623d"}
+FILAMENT_SWATCHES = {"yellow", "orange"}
 BAR = [False, False, True, False, True, False, True, False, True, False, False]
+
+
+def set_body_color(mat, name, color):
+    shader = mat.node_tree.nodes["Principled BSDF"]
+    shader.inputs["Base Color"].default_value = (*linear(color), 1)
+    shader.inputs["Specular IOR Level"].default_value = .22 if name in FILAMENT_SWATCHES else .33
 
 
 def rig():
@@ -284,9 +291,9 @@ def stage(view):
             transform(objects, Matrix.Translation(Vector(((i - 2) * 2.55, 0, 2.30))) @ rotation)
         pose((0, 0, 2.55), (0, -1, .15), 15.25)
     else:
-        for i, color in enumerate(["f4f3ef", *PALETTE.values()]):
+        for i, (name, color) in enumerate({"white": "f4f3ef", **PALETTE}.items()):
             mat = body.copy()
-            mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*linear(color), 1)
+            set_body_color(mat, name, color)
             objects = assemble(stripes)
             for obj in objects:
                 if obj.data.materials[0] == body:
@@ -304,13 +311,17 @@ def bundle_axes():
     return (x + y).normalized(), (y - x).normalized()
 
 
-def render_to(path, size, samples):
+def render_to(path, size, samples, swatch_colors=False):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.samples = samples
     scene.cycles.adaptive_threshold = .035
     scene.cycles.use_denoising = True
-    scene.view_settings.view_transform = "AgX"
+    scene.view_settings.view_transform = "Khronos PBR Neutral" if swatch_colors else "AgX"
+    scene.view_settings.exposure = -.58 if swatch_colors else 0
+    floor = bpy.data.materials["Warm neutral matte studio surface"]
+    floor.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (
+        *linear("b8b8b6" if swatch_colors else "c1bab0"), 1)
     scene.render.resolution_x, scene.render.resolution_y = size
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "WEBP"
@@ -334,12 +345,12 @@ def main():
         dimensions = (2400, 1350) if view == "stripes" else (1000, 1000) if view == "bundle" else (1600, 1600)
         size = tuple(round(axis * args.scale) for axis in dimensions)
         if view == "bundle":
-            render_to(args.output / "belt-bundle-kids.webp", size, args.samples)
+            render_to(args.output / "belt-bundle-kids.webp", size, args.samples, swatch_colors=True)
             continue
         for name in args.colors:
-            body.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*linear(PALETTE[name]), 1)
+            set_body_color(body, name, PALETTE[name])
             filename = f"belt-{name}.webp" if view == "main" else f"{name}-{view}-v3.webp"
-            render_to(args.output / filename, size, args.samples)
+            render_to(args.output / filename, size, args.samples, swatch_colors=name in FILAMENT_SWATCHES)
 
 
 if __name__ == "__main__":
