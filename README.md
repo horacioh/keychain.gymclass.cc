@@ -16,7 +16,7 @@ Open the local storefront on localhost or visit `/admin/` with the local `ADMIN_
 
 Edit the prices in cents in `src/config/products.ts`. The storefront displays the regular price struck through beside the current price. The API calculates totals from the catalog and saves a price snapshot with each reservation.
 
-Regenerate the kids’ product gallery and bundle art with Blender 4.5:
+Regenerate the kids’ product gallery, bundle art, and all exploded views with Blender 4.5 (use `--views exploded` for only the exploded views):
 
 ```sh
 blender --background --python-exit-code 1 --python scripts/render-kids-belts.py -- public --samples 24

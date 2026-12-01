@@ -84,12 +84,18 @@ h1, h2, h3, .wordmark { font-family: var(--font-display); font-weight: 650; }
 
 body:has(.product-dialog[open]) { overflow: hidden; }
 .product-dialog {
-  position: fixed; inset: 0; margin: auto; width: min(740px, calc(100% - 40px)); max-height: 85dvh;
+  --dialog-max-height: 85dvh;
+  --dialog-media-max: calc(var(--dialog-max-height) - 40px);
+  position: fixed; inset: 0; margin: auto; max-height: var(--dialog-max-height);
+  width: min(1100px, calc(100% - 40px), calc(var(--dialog-media-max) + 420px));
   border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ink);
   overflow: auto; overscroll-behavior: contain; box-shadow: 0 18px 60px #25241f33;
 }
 .product-dialog::backdrop { background: #25241f80; }
-.product-dialog-content { position: relative; display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
+.product-dialog-content {
+  position: relative; display: grid; align-items: center;
+  grid-template-columns: min(65%, var(--dialog-media-max)) minmax(0, 1fr);
+}
 .product-dialog-image { width: 100%; aspect-ratio: 1; object-fit: contain; background: #d2cfc8; }
 .product-dialog-body { padding: 48px 26px 28px; }
 .product-dialog-body h2 { font-size: clamp(1.5rem, 3vw, 2.15rem); line-height: 1.1; letter-spacing: -.035em; }

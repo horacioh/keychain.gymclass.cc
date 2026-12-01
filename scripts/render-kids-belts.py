@@ -87,6 +87,10 @@ def add_light(name, target, position, power, size, color, width=None):
 
 
 PALETTE = {"grey": "65696d", "yellow": "e7dd00", "orange": "d77800", "green": "00623d"}
+EXPLODED_PALETTE = {
+    "white": "f4f3ef", "blue": "1951ac", "purple": "662f92", "brown": "733c20",
+    "black": "242424", "black-teacher": "242424", **PALETTE,
+}
 FILAMENT_SWATCHES = {"yellow", "orange"}
 BAR = [False, False, True, False, True, False, True, False, True, False, False]
 
@@ -120,7 +124,6 @@ def rig():
     ring_radius = .864
     ring_x = ring_major * ring_radius - direction * .206
     ring_y = direction.cross(ring_major) * (.725 * ring_radius) - direction * .45
-    normal = ring_x.cross(ring_y).normalized()
     ring_center = target + right * (-.20467 * camera_scale) + up * (.13933 * camera_scale) - direction * .64
 
     def ring_offset(angle):
@@ -152,18 +155,20 @@ def rig():
         bevel.limit_method = 'ANGLE'
         return head
 
-    def make_steel():
+    def make_steel(center=ring_center, x=ring_x, y=ring_y):
         cross_section = [
             (.051, .014), (.033, .023), (-.034, .023), (-.052, .014),
             (-.052, -.014), (-.034, -.023), (.033, -.023), (.051, -.014),
         ]
+        normal = x.cross(y).normalized()
         rows = []
         for i in range(421):
-            offset = ring_offset(105 + 713 * i / 420)
+            angle = math.radians(105 + 713 * i / 420)
+            offset = x * math.cos(angle) + y * math.sin(angle)
             outward = offset.normalized()
             rise = -.042 + .084 * i / 420
             rows.append([
-                tuple(ring_center + offset + outward * radial + normal * (rise + height))
+                tuple(center + offset + outward * radial + normal * (rise + height))
                 for radial, height in cross_section
             ])
         return surface("Two turns of the steel split ring", [row[::-1] for row in rows], steel)
@@ -188,7 +193,10 @@ def rig():
         for obj in objects:
             obj.matrix_world = matrix @ obj.matrix_world
 
-    def exploded():
+    def exploded(variant):
+        instructor = variant == "instructor"
+        red_bar = variant != "regular"
+        top = 2.35 if red_bar else 2.03
         head = make_head()
         shaft = lathe("Threaded post core", [(-1.146, .372), (1.15, .372), (1.16, .286), (1.83, .286)], body, (0, 1, 2, 3))
         rows = []
@@ -201,22 +209,31 @@ def rig():
                 for x, r in [(-.069, 0), (-.023, .073), (.016, .073), (.066, 0)]
             ])
         thread = surface("Male screw thread", rows, body)
-        transform([head, shaft, thread], Matrix.Translation(Vector((-1.59, 2.03, 0))))
+        post_scale = 1.16 if instructor else 1
+        transform([head, shaft, thread], Matrix.Translation(Vector((-1.59 + 1.83 * (1 - post_scale), top, 0)))
+                  @ Matrix.Diagonal((post_scale, 1, 1, 1)))
         bezel = annulus("Open threaded cap", .37, .5, .45, body)
-        bezel.location = (1.33, 2.03, .01)
-        bpy.ops.mesh.primitive_cylinder_add(vertices=128, radius=.382, depth=.09, location=(1.33, 2.03, .055))
+        bezel.location = (1.33, top, .01)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=128, radius=.382, depth=.09, location=(1.33, top, .055))
         bpy.context.object.name = "Closed end of the cap"
         bpy.context.object.data.materials.append(body)
         for i in range(3):
             lip = annulus("Internal thread", .32 + i * .012, .383, .035, body)
-            lip.location = (1.33, 2.03, .16 + i * .09)
-        ring = make_steel()
-        basis = Matrix((ring_x.normalized(), normal.cross(ring_x.normalized()), normal))
-        transform([ring], Matrix.Translation(Vector((3.04, 2.03, .078))) @ basis.to_4x4() @ Matrix.Translation(-ring_center))
-        for row, count, color in [(0, 6, black), (1, 6, black), (2, 5, white)]:
+            lip.location = (1.33, top, .16 + i * .09)
+        make_steel(Vector((3.04, top, .067)), Vector((ring_radius, 0, 0)), Vector((0, ring_radius, 0)))
+        if red_bar:
+            red = material("Red PLA", "dc222a", .46, texture=True)
+            ring_rows = [(8, red, .17), (8, red, .17), (8, white, .17)]
+            if instructor:
+                ring_rows.append((3, white, .34))
+            radius, spacing, first_row, row_step = .405, 1.03, .96, 1.13
+        else:
+            ring_rows = [(6, black, .194), (6, black, .194), (5, white, .194)]
+            radius, spacing, first_row, row_step = .5, 1.32, .29, 1.35
+        for row, (count, color, thickness) in enumerate(ring_rows):
             for i in range(count):
-                piece = annulus("Interchangeable rank ring", .375, .5, .194, color)
-                piece.location = ((i - (count - 1) / 2) * 1.32, .29 - row * 1.35, .009)
+                piece = annulus("Interchangeable rank ring", .75 * radius, radius, thickness, color)
+                piece.location = ((i - (count - 1) / 2) * spacing, first_row - row * row_step, .009)
 
     bpy.ops.mesh.primitive_plane_add(size=200)
     bpy.context.object.name = "Seamless backdrop"
@@ -265,7 +282,7 @@ def annulus(name, inner, outer, height, mat):
     return obj
 
 
-def stage(view):
+def stage(view, variant="regular"):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     body, assemble, exploded, transform, pose, target, direction, scale, right, up = rig()
     stripes = [i for i, on in enumerate(BAR) if on]
@@ -282,8 +299,9 @@ def stage(view):
         vertical = -along * math.sin(roll) + upright * math.cos(roll)
         pose(Vector((-.42, 0, .36)), eye, 6.75, (horizontal, vertical))
     elif view == "exploded":
-        exploded()
-        pose((0, .01, 0), (0, 0, 1), 9, (Vector((1, 0, 0)), Vector((0, 1, 0))))
+        exploded(variant)
+        pose((0, .01, 0), (0, 0, 1), 9.6 if variant == "instructor" else 9,
+             (Vector((1, 0, 0)), Vector((0, 1, 0))))
     elif view == "stripes":
         for i in range(5):
             objects = assemble(stripes[4 - i:], hanging=True)
@@ -338,18 +356,27 @@ def main():
     parser.add_argument("--scale", type=float, default=1)
     parser.add_argument("--views", nargs="+", choices=["main", "angle", "stripes", "exploded", "bundle"],
                         default=["main", "angle", "stripes", "exploded", "bundle"])
-    parser.add_argument("--colors", nargs="+", choices=list(PALETTE), default=list(PALETTE))
+    parser.add_argument("--colors", nargs="+", choices=list(EXPLODED_PALETTE))
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     for view in args.views:
-        body = stage(view)
+        palette = EXPLODED_PALETTE if view == "exploded" else PALETTE
         dimensions = (2400, 1350) if view == "stripes" else (1000, 1000) if view == "bundle" else (1600, 1600)
         size = tuple(round(axis * args.scale) for axis in dimensions)
         if view == "bundle":
+            stage(view)
             render_to(args.output / "belt-bundle-kids.webp", size, args.samples, swatch_colors=True)
             continue
-        for name in args.colors:
-            set_body_color(body, name, PALETTE[name])
-            filename = f"belt-{name}.webp" if view == "main" else f"{name}-{view}-v3.webp"
+        current_variant = None
+        for name in args.colors or palette:
+            if name not in palette:
+                continue
+            variant = {"black": "red-bar", "black-teacher": "instructor"}.get(name, "regular")
+            if variant != current_variant:
+                body = stage(view, variant)
+                current_variant = variant
+            set_body_color(body, name, palette[name])
+            version = 4 if view == "exploded" else 3
+            filename = f"belt-{name}.webp" if view == "main" else f"{name}-{view}-v{version}.webp"
             render_to(args.output / filename, size, args.samples, swatch_colors=name in FILAMENT_SWATCHES)
 
 

@@ -7,7 +7,7 @@ test('each single product has four ordered slides with existing assets and local
     const en = productSlides(product, 'en');
     const es = productSlides(product, 'es');
     expect(en.map(({ src }) => src)).toEqual([
-      product.image, `/${product.id}-angle-v3.webp`, `/${product.id}-stripes-v3.webp`, `/${product.id}-exploded-v3.webp`,
+      product.image, `/${product.id}-angle-v3.webp`, `/${product.id}-stripes-v3.webp`, `/${product.id}-exploded-v4.webp`,
     ]);
     expect(es.map(({ src }) => src)).toEqual(en.map(({ src }) => src));
     const max = product.id.startsWith('black') ? 6 : 4;
