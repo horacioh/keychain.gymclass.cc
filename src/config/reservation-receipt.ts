@@ -15,7 +15,6 @@ export type ReservationReceipt = {
 };
 export type ReceiptSummary = Omit<ReservationReceipt, 'phone' | 'notes'>;
 
-export const receiptStorageKey = 'bjj-reservation-receipt';
 export const receiptOrigin = 'https://keychain.gymclass.cc';
 export const receiptCopy = {
   es: {

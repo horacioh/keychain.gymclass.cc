@@ -11,6 +11,7 @@ import { renewReservationLink, sendDueReservationReminders } from '../functions/
 import { checkConfirmationToken, createConfirmationToken, registerReservationAttempt, verifyTurnstile } from '../functions/lib/reservation-security';
 import { isReservationExpired } from '../src/config/reservations';
 import { reservationReceiptContent } from '../src/config/reservation-receipt';
+import { readReservationReceipt, storeReservationReceipt } from '../src/config/reservation-receipt-storage';
 import { adminStatusOptions, verifyEmailStatus } from '../src/config/reservation-status';
 import { reservationSubmitMachine } from '../src/config/reservation-submit';
 
@@ -214,6 +215,30 @@ test('shares the customer receipt between the emails and the confirmation page, 
   expect(confirmed.html).toContain(receipt.phone);
   expect(confirmed.html).toContain('Primera línea<br>&lt;img src=x&gt;');
   expect(confirmed.text).toContain('when it’s ready');
+});
+
+test('keeps the same tab receipt across language switches and removes it at expiration', () => {
+  const entries = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => { entries.set(key, value); },
+    removeItem: (key: string) => { entries.delete(key); },
+  };
+  const receipt = {
+    id: 42, created_at: '2026-12-01T20:15:00Z', name: 'Ana Example', email: 'ana@example.test',
+    phone: '+34600123456', notes: '', items: '[]', subtotal: 0, shipping: 0,
+  };
+  const created = 120_000;
+  storeReservationReceipt(storage, receipt, created);
+  for (const language of ['es', 'en'] as const) {
+    const saved = readReservationReceipt(storage, created + 59_999);
+    expect(saved).toEqual({ receipt, expiresAt: created + 60_000 });
+    const { html } = reservationReceiptContent(language, 'received', saved?.receipt);
+    expect(html).toContain(receipt.email);
+    expect(html).toContain(language === 'es' ? 'Reserva n.º #42' : 'Reservation no. #42');
+  }
+  expect(readReservationReceipt(storage, created + 60_000)).toBeNull();
+  expect(entries.size).toBe(0);
 });
 
 function seedUnverified(sql: Database, reservationKey: string, created: number, expires = created + 48 * 3600) {

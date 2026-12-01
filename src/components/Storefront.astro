@@ -161,7 +161,8 @@ const phoneOptions = phoneCountries.map(([country, code]) => ({ country, code, l
   import { trackOpenPanel } from '../config/openpanel-web';
   import { normalizePhone } from '../config/phone';
   import { formatPrice, MAX_QUANTITY, products, type Language, type ProductId } from '../config/products';
-  import { receiptStorageKey, type ReservationReceipt } from '../config/reservation-receipt';
+  import type { ReservationReceipt } from '../config/reservation-receipt';
+  import { storeReservationReceipt } from '../config/reservation-receipt-storage';
   import { reservationSubmitMachine } from '../config/reservation-submit';
 
   const trackAnalytics = import.meta.env.PUBLIC_OPENPANEL_CLIENT_ID ? trackOpenPanel : undefined;
@@ -260,8 +261,7 @@ const phoneOptions = phoneCountries.map(([country, code]) => ({ country, code, l
     }
     const result = await response.json().catch(() => null) as { receipt?: ReservationReceipt } | null;
     try {
-      sessionStorage.removeItem(receiptStorageKey);
-      if (result?.receipt) sessionStorage.setItem(receiptStorageKey, JSON.stringify({ receipt: result.receipt, created: Date.now() }));
+      storeReservationReceipt(sessionStorage, result?.receipt);
     } catch {}
   }));
   const isPending = () => actor.getSnapshot().matches('submitting');
