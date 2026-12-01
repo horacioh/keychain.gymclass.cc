@@ -1,7 +1,7 @@
 import { formatPrice, products, type Language } from '../../src/config/products';
 import { receiptCopy, receiptOrigin, receiptResponsive, reservationReceiptContent, escapeReceiptHtml,
-  type ReceiptSummary, type ReservationReceipt } from '../../src/config/reservation-receipt';
-import type { ReservationInput } from '../../src/config/reservations';
+  type ReceiptStage, type ReceiptSummary, type ReservationReceipt } from '../../src/config/reservation-receipt';
+import type { Item } from '../../src/config/reservations';
 import { isLoopback } from './reservation-security';
 import type { Env } from './http';
 
@@ -9,7 +9,12 @@ export function renderCustomerEmail(language: Language, order: ReceiptSummary & 
   const t = receiptCopy[language];
   const subject = link ? (reminder ? t.reminder : t.subject) : t.confirmedSubject;
   const receipt = link ? { ...order, phone: undefined, notes: undefined } : order;
-  const { html, text } = reservationReceiptContent(language, link ? 'received' : 'confirmed', receipt, link, receiptOrigin);
+  return renderReceiptEmail(language, subject, link ? 'received' : 'confirmed', receipt, link);
+}
+
+function renderReceiptEmail(language: Language, subject: string, stage: ReceiptStage,
+  receipt: Parameters<typeof reservationReceiptContent>[2], link?: string) {
+  const { html, text } = reservationReceiptContent(language, stage, receipt, link, receiptOrigin);
   return { subject, text, html: `<!doctype html>
 <html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeReceiptHtml(subject)}</title><style>${receiptResponsive}</style></head>
@@ -40,20 +45,30 @@ export async function sendOrderConfirmedEmail(env: Env, recipient: string, langu
   return sendEmail(env, recipient, subject, text, `order-confirmed/${order.id}`, html);
 }
 
-export async function sendAdminReservationEmail(env: Env, reservation: ReservationInput, id: number, url: string, key: string) {
+export async function sendReservationVerifiedEmail(env: Env, order: ReservationReceipt & { language: Language }) {
   if (!env.RESEND_API_KEY) return;
-  const { name, phone, items, subtotal } = reservation;
-  const lines = items.map(({ id, qty }) => `${qty} × ${products.find(product => product.id === id)!.name.es}`);
-  return sendEmail(env, env.ADMIN_NOTIFY_EMAIL?.trim() || 'reservas@gymclass.cc', `Nueva reserva #${id} · BJJ Keychain`, [
-    `Reserva #${id} · Correo sin verificar`,
+  const { language } = order;
+  const { subject, text, html } = renderReceiptEmail(language, receiptCopy[language].verifiedSubject, 'verified', order);
+  return sendEmail(env, order.email, subject, text, `reservation-verified/${order.id}`, html);
+}
+
+export async function sendAdminReservationEmail(env: Env, reservation: ReservationReceipt, url: string) {
+  if (!env.RESEND_API_KEY) return;
+  const { id, name, email, phone, items, subtotal, shipping, notes } = reservation;
+  const lines = (JSON.parse(items) as Item[]).map(({ id, qty }) => `${qty} × ${products.find(product => product.id === id)?.name.es ?? id}`);
+  return sendEmail(env, env.ADMIN_NOTIFY_EMAIL?.trim() || 'pedidos@gymclass.cc', `Nueva reserva #${id} · BJJ Keychain`, [
+    `Reserva #${id} · Correo verificado`,
     `Nombre: ${name}`,
+    `Correo: ${email}`,
     `Teléfono: ${phone}`,
-    '', ...lines, '', `Total estimado: ${formatPrice(subtotal, 'es')}`,
+    '', ...lines, '', `Total estimado: ${formatPrice(subtotal + shipping, 'es')}`,
+    ...(notes ? ['', 'Notas:', ...notes.split(/\r\n|[\r\n\u2028\u2029]/u).map(line => `> ${line}`)] : []),
     '', `Ver en administración: ${new URL('/admin/', url).href}`,
-  ].join('\n'), `reservation-admin/${key}`);
+  ].join('\n'), `reservation-admin-verified/${id}`);
 }
 
 async function sendEmail(env: Env, recipient: string, subject: string, text: string, idempotencyKey: string, html?: string) {
+  if (!env.RESERVATION_FROM_EMAIL) throw new Error('Reservation email not configured');
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -64,5 +79,8 @@ async function sendEmail(env: Env, recipient: string, subject: string, text: str
     body: JSON.stringify({ from: env.RESERVATION_FROM_EMAIL, to: [recipient], subject, text, html }),
     signal: AbortSignal.timeout(8000),
   });
-  if (!response.ok) throw new Error('Reservation email unavailable');
+  if (!response.ok) {
+    console.error(`[reservation-mail] Resend rejected email (HTTP ${response.status}).`);
+    throw new Error('Reservation email unavailable');
+  }
 }

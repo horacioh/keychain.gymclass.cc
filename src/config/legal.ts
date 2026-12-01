@@ -54,7 +54,7 @@ export const legalCopy: Record<Language, Record<LegalDocument, LegalPage>> = {
           'Prices are in euros. The reservation form shows the estimated total before you submit it.',
         ] },
         { heading: 'Reservations', paragraphs: [
-          'Submitting the form requests a reservation. The site does not accept payment, collect card details or charge you. We will contact you to confirm availability and agree on delivery and payment separately.',
+          'Submitting the form requests a reservation. The site does not accept payment, collect card details or charge you. We will contact you to confirm availability and arrange pickup at Circle Academy.',
         ] },
         { heading: 'Pickup at the academy', paragraphs: [
           academyPickup.en,
@@ -134,9 +134,9 @@ Date:
           'Los precios se muestran en euros. Antes de enviar la reserva, el formulario muestra el total estimado.',
         ] },
         { heading: 'Reservas', paragraphs: [
-          'Al enviar el formulario solicitas una reserva. La web no acepta pagos, no recoge datos de tarjeta ni realiza cobros. Nos pondremos en contacto contigo para confirmar la disponibilidad y acordar la entrega y el pago por separado.',
+          'Al enviar el formulario solicitas una reserva. La web no acepta pagos, no recoge datos de tarjeta ni realiza cobros. Nos pondremos en contacto contigo para confirmar la disponibilidad y acordar la recogida en Circle Academy.',
         ] },
-        { heading: 'Entrega en la academia', paragraphs: [
+        { heading: 'Recogida en la academia', paragraphs: [
           academyPickup.es,
           'La recogida es gratuita. Acordaremos contigo cuándo recoger el pedido.',
         ], link: academy },
