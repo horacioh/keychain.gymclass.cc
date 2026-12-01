@@ -66,7 +66,7 @@ test('deduplicates creation and sends customer and admin notices only after a su
   const { sql, db } = database();
   const env = {
     RESERVATIONS_DB: db, RESERVATION_SIGNING_SECRET: secret, TURNSTILE_SECRET_KEY: 'synthetic-turnstile',
-    RESEND_API_KEY: 'synthetic-resend', RESERVATION_FROM_EMAIL: 'reservas@example.test',
+    RESEND_API_KEY: 'synthetic-resend', RESERVATION_FROM_EMAIL: 'pedidos@example.test',
   };
   const background: Promise<unknown>[] = [];
   const reserveWith = (request: Request) => reserve({
@@ -98,8 +98,8 @@ test('deduplicates creation and sends customer and admin notices only after a su
     expect(mail.text).toContain('Cinturón blanco · 1 × 8');
     expect(mail.html).toContain(link.replace('&', '&amp;'));
     expect(mail.html).toContain('Carrer de Ferrer de Blanes');
-    expect(mail.html).toContain('mailto:reservas@gymclass.cc');
-    expect(mail.html).toContain('mailto:pedidos@gymclass.cc');
+    expect(mail.html.match(/mailto:[^"]+@gymclass\.cc/g)).toEqual(['mailto:pedidos@gymclass.cc']);
+    expect(mail.text.match(/\b[\w.-]+@gymclass\.cc\b/g)).toEqual(['pedidos@gymclass.cc']);
     return Response.json({ id: 'test-mail' });
   });
   await withFetch(replace, async () => {
@@ -269,7 +269,7 @@ function seedUnverified(sql: Database, reservationKey: string, created: number, 
 
 const mailEnv = {
   ADMIN_PASSWORD: 'test-admin-only', RESERVATION_SIGNING_SECRET: secret,
-  RESEND_API_KEY: 'synthetic-resend', RESERVATION_FROM_EMAIL: 'reservas@example.test',
+  RESEND_API_KEY: 'synthetic-resend', RESERVATION_FROM_EMAIL: 'pedidos@example.test',
 };
 
 test('customer and admin renew the same reservation, share cooldown, and invalidate old links', async () => {

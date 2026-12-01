@@ -1,4 +1,5 @@
 import { academy } from './academy';
+import { contactEmail } from './contact';
 import { formatPrice, products, type Language } from './products';
 import type { Item } from './reservations';
 
@@ -36,7 +37,7 @@ export const receiptCopy = {
     collect: 'Recoge tus llaveros cuando estén listos',
     collectPending: 'Una vez confirmado el pedido, podrás recoger tus llaveros en Circle Academy cuando estén listos.',
     collectConfirmed: 'Tu pedido está confirmado. Podrás recogerlo en Circle Academy cuando esté listo.',
-    help: '¿Tienes alguna duda? Escríbenos a', or: 'o', ignore: 'Si no solicitaste la reserva, puedes ignorar este correo.',
+    help: '¿Tienes alguna duda? Escríbenos a', ignore: 'Si no solicitaste la reserva, puedes ignorar este correo.',
   },
   en: {
     title: 'Reservation confirmation', confirmed: 'Your order is confirmed', verified: 'Email verified',
@@ -57,12 +58,11 @@ export const receiptCopy = {
     collect: 'Pick up your keychains when they’re ready',
     collectPending: 'Once your order is confirmed, pickup is in person at Circle Academy when your keychains are ready.',
     collectConfirmed: 'Your order is confirmed. You can pick it up at Circle Academy when it’s ready.',
-    help: 'Questions? Email us at', or: 'or', ignore: 'If you didn’t request this reservation, you can ignore this email.',
+    help: 'Questions? Email us at', ignore: 'If you didn’t request this reservation, you can ignore this email.',
   },
 };
 
 export type ReceiptStage = 'received' | 'verified' | 'confirmed';
-const contacts = ['reservas@gymclass.cc', 'pedidos@gymclass.cc'];
 const ink = '#25241f';
 const muted = '#615e54';
 const accent = '#69452f';
@@ -142,7 +142,7 @@ ${receipt?.notes ? `<div style="border-top:1px solid ${line};margin-top:20px;pad
 ${receipt ? '' : `<p style="margin:0;font-size:13px;color:${muted}">${e(t.noCharge)}</p>`}
 </td></tr>
 <tr><td class="receipt-pad" align="center" style="padding:19px 36px;border-top:1px solid ${line}">
-<p style="margin:0;font-size:13px">${e(t.help)} ${contacts.map(email => `<a href="mailto:${email}" style="color:${accent}">${email}</a>`).join(` ${t.or} `)}.</p>
+<p style="margin:0;font-size:13px">${e(t.help)} <a href="mailto:${contactEmail}" style="color:${accent}">${contactEmail}</a>.</p>
 ${link ? `<p style="margin:6px 0 0;font-size:12px;color:${muted}">${e(t.ignore)}</p>` : ''}
 </td></tr>
 <tr><td align="center" style="padding:16px 16px;background:#ebe8e2;color:${muted};font-size:12px">
@@ -156,7 +156,7 @@ ${e(academy.label)} · ${e(academy.address)}<br><a href="${e(origin + home)}" st
     [t.pickup, academy.label, academy.address].join('\n'),
     receipt?.notes && `${t.notes}:\n${receipt.notes.split(/\r\n?|\n/).map(note => `> ${note}`).join('\n')}`,
     [t.next, ...steps.map(([title, copy]) => `${title}\n${copy}`)].join('\n\n'),
-    `${t.help} ${contacts.join(` ${t.or} `)}.`, link && t.ignore].filter(Boolean).join('\n\n');
+    `${t.help} ${contactEmail}.`, link && t.ignore].filter(Boolean).join('\n\n');
   return { html, text, heading, intro };
 }
 
