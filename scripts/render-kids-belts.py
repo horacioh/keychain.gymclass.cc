@@ -84,6 +84,7 @@ def add_light(name, target, position, power, size, color, width=None):
     bpy.context.collection.objects.link(obj)
     obj.location = position
     obj.rotation_euler = (Vector(target) - obj.location).to_track_quat('-Z', 'Y').to_euler()
+    return obj
 
 
 PALETTE = {"grey": "65696d", "yellow": "e7dd00", "orange": "d77800", "green": "00623d"}
@@ -152,18 +153,19 @@ def rig():
         bevel.limit_method = 'ANGLE'
         return head
 
-    def make_steel():
+    def make_steel(center=ring_center, x_axis=ring_x, y_axis=ring_y, axis=normal):
         cross_section = [
             (.051, .014), (.033, .023), (-.034, .023), (-.052, .014),
             (-.052, -.014), (-.034, -.023), (.033, -.023), (.051, -.014),
         ]
         rows = []
         for i in range(421):
-            offset = ring_offset(105 + 713 * i / 420)
+            angle = math.radians(105 + 713 * i / 420)
+            offset = x_axis * math.cos(angle) + y_axis * math.sin(angle)
             outward = offset.normalized()
             rise = -.042 + .084 * i / 420
             rows.append([
-                tuple(ring_center + offset + outward * radial + normal * (rise + height))
+                tuple(center + offset + outward * radial + axis * (rise + height))
                 for radial, height in cross_section
             ])
         return surface("Two turns of the steel split ring", [row[::-1] for row in rows], steel)
@@ -210,9 +212,13 @@ def rig():
         for i in range(3):
             lip = annulus("Internal thread", .32 + i * .012, .383, .035, body)
             lip.location = (1.33, 2.03, .16 + i * .09)
-        ring = make_steel()
-        basis = Matrix((ring_x.normalized(), normal.cross(ring_x.normalized()), normal))
-        transform([ring], Matrix.Translation(Vector((3.04, 2.03, .078))) @ basis.to_4x4() @ Matrix.Translation(-ring_center))
+        center = Vector((3.10, 2.04, .065))
+        radius = .884
+        ring = make_steel(center, Vector((radius, 0, 0)), Vector((0, radius, 0)), Vector((0, 0, 1)))
+        reflector = add_light("Overhead steel reflection", center, center + Vector((0, 0, 5)), 45, 3, "ffffff", 3)
+        receivers = bpy.data.collections.new("Flat-lay steel")
+        receivers.objects.link(ring)
+        reflector.light_linking.receiver_collection = receivers
         for row, count, color in [(0, 6, black), (1, 6, black), (2, 5, white)]:
             for i in range(count):
                 piece = annulus("Interchangeable rank ring", .375, .5, .194, color)
