@@ -2,7 +2,7 @@ import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Language } from '../../src/config/products';
 import type { ReservationReceipt } from '../../src/config/reservation-receipt';
 import { validateReservation } from '../../src/config/reservations';
-import { canSendReservationEmail, sendAdminReservationEmail, sendReservationEmail } from '../lib/reservation-mail';
+import { canSendReservationEmail, sendReservationEmail } from '../lib/reservation-mail';
 import { confirmationLink, createConfirmationToken, idempotencyKeyPattern, payloadHash, registerReservationAttempt, verifyTurnstile, VERIFICATION_TTL } from '../lib/reservation-security';
 import { json, readJson, type Env } from '../lib/http';
 
@@ -13,7 +13,7 @@ interface StoredAttempt extends ReservationReceipt {
   verification_expires_at: number;
 }
 
-export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
+export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const input = await readJson(request, 16_384);
   const key = request.headers.get('Idempotency-Key');
   if (!key || !idempotencyKeyPattern.test(key) || !input || typeof input !== 'object' || Array.isArray(input)) {
@@ -50,11 +50,6 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
             payload_hash, email_sent_at, verification_expires_at
         `).bind(language, name, email, phone, delivery, street, postalCode, city, notes, JSON.stringify(items),
           subtotal, shipping, key, hash, now + VERIFICATION_TTL).first<StoredAttempt>();
-        if (created) {
-          waitUntil(sendAdminReservationEmail(env, result.value, created.id, request.url, key).catch(() => {
-            console.error('[reservations] Could not send the admin notification.');
-          }));
-        }
         attempt = created ?? await readAttempt();
       }
     }

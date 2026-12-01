@@ -85,7 +85,7 @@ export const copy = {
     ],
     footer: 'A little piece of life on the mats.',
     thanksTitle: 'Check your email to confirm',
-    thanksText: `Thanks for reserving your keychains! Open the link in your email within 48 hours and select “Confirm reservation” to verify your email. Check your spam folder if it doesn’t arrive. We’ll email you when your order is confirmed. Once confirmed, you can pick it up when it’s ready. ${academyPickup.en} Nothing was charged.`,
+    thanksText: `Thanks for reserving your keychains! Open the link in your email within 48 hours and select “Confirm reservation” to verify your email. Check your spam folder if it doesn’t arrive. We’ll email you when your reservation is verified, and again when your order is confirmed. Once confirmed, you can pick it up when it’s ready. ${academyPickup.en} Nothing was charged.`,
     confirmation: {
       confirmed: ['Email verified', `Thanks! We’ll check availability and email you when your order is confirmed. Once confirmed, you can pick up your keychains when they’re ready. ${academyPickup.en} Nothing was charged.`],
       invalid: ['Link expired or already used', 'The verification link is no longer valid. If you already verified your email, you don’t need to do anything else.'],
@@ -139,7 +139,7 @@ export const copy = {
     ],
     footer: 'Un pedacito de tu vida en el tatami.',
     thanksTitle: 'Revisa tu email para confirmar la reserva',
-    thanksText: `¡Gracias por reservar tus llaveros! Abre el enlace de tu correo en las próximas 48 horas y pulsa «Confirmar reserva» para verificar tu correo. Si no lo encuentras, revisa la carpeta de spam. Te enviaremos otro correo cuando confirmemos tu pedido. Una vez confirmado, podrás recogerlo cuando esté listo. ${academyPickup.es} No se ha cobrado nada.`,
+    thanksText: `¡Gracias por reservar tus llaveros! Abre el enlace de tu correo en las próximas 48 horas y pulsa «Confirmar reserva» para verificar tu correo. Si no lo encuentras, revisa la carpeta de spam. Te enviaremos un correo cuando se verifique tu reserva y otro cuando confirmemos tu pedido. Una vez confirmado, podrás recogerlo cuando esté listo. ${academyPickup.es} No se ha cobrado nada.`,
     confirmation: {
       confirmed: ['Correo verificado', `¡Gracias! Revisaremos la disponibilidad y te enviaremos un correo cuando confirmemos tu pedido. Una vez confirmado, podrás recoger tus llaveros cuando estén listos. ${academyPickup.es} No se ha cobrado nada.`],
       invalid: ['Enlace caducado o ya utilizado', 'El enlace de verificación ya no es válido. Si ya verificaste tu correo, no tienes que hacer nada más.'],

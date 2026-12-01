@@ -1,5 +1,8 @@
 import type { PagesFunction, Response as WorkerResponse } from '@cloudflare/workers-types';
+import type { Language } from '../../src/config/products';
+import type { ReservationReceipt } from '../../src/config/reservation-receipt';
 import { verifyEmailStatus } from '../../src/config/reservation-status';
+import { sendAdminReservationEmail, sendReservationVerifiedEmail } from '../lib/reservation-mail';
 import { renewReservationLink } from '../lib/reservation-renewal';
 import { verifyConfirmationSignature } from '../lib/reservation-security';
 import type { Env } from '../lib/http';
@@ -94,7 +97,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   }) as unknown as WorkerResponse;
 };
 
-export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   const type = request.headers.get('Content-Type')?.split(';')[0].trim();
   const form = type === 'application/x-www-form-urlencoded' ? await request.formData().catch(() => null) : null;
   const token = form?.get('token');
@@ -118,11 +121,21 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       if (claims) {
         const from = 'sin_verificar';
         const next = verifyEmailStatus(from);
-        const update = await db.prepare(`UPDATE reservations SET status = ?, verified_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-          WHERE idempotency_key = ? AND status = ? AND verification_expires_at = ? AND verification_expires_at > ?`)
-          .bind(next, claims.key, from, claims.expires, now).run();
-        if (update.meta.changes === 1) result = 'confirmed';
-        else if (await isSuperseded(db, claims)) return redirectToLink(token, home);
+        const verified = await db.prepare(`UPDATE reservations SET status = ?, verified_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+          WHERE idempotency_key = ? AND status = ? AND verification_expires_at = ? AND verification_expires_at > ?
+          RETURNING id, created_at, name, email, phone, notes, language, items, subtotal, shipping`)
+          .bind(next, claims.key, from, claims.expires, now).first<ReservationReceipt & { language: Language }>();
+        if (verified) {
+          result = 'confirmed';
+          waitUntil(Promise.all([
+            sendReservationVerifiedEmail(env, verified).catch(() => {
+              console.error('[reservation-confirmation] Could not send the verified reservation email.');
+            }),
+            sendAdminReservationEmail(env, verified, request.url).catch(() => {
+              console.error('[reservation-confirmation] Could not send the admin notification.');
+            }),
+          ]));
+        } else if (await isSuperseded(db, claims)) return redirectToLink(token, home);
       }
     } catch {
       console.error('[reservation-confirmation] Could not verify the reservation.');
