@@ -5,6 +5,6 @@ export const academy = {
 };
 
 export const academyPickup = {
-  en: `All orders are handed over in person at ${academy.label} (${academy.address}).`,
-  es: `Todos los pedidos se entregan en mano en ${academy.label} (${academy.address}).`,
+  en: `Pick up your order in person at ${academy.label} (${academy.address}).`,
+  es: `Recoge tu pedido en persona en ${academy.label} (${academy.address}).`,
 };

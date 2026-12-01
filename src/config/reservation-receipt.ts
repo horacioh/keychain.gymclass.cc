@@ -34,7 +34,7 @@ export const receiptCopy = {
     update: 'Recibirás la confirmación por correo',
     updateText: 'Revisaremos la disponibilidad y te escribiremos cuando tu pedido esté confirmado.',
     collect: 'Recoge tus llaveros cuando estén listos',
-    collectPending: 'Una vez confirmado el pedido, la entrega será en mano en Circle Academy cuando estén listos.',
+    collectPending: 'Una vez confirmado el pedido, podrás recoger tus llaveros en Circle Academy cuando estén listos.',
     collectConfirmed: 'Tu pedido está confirmado. Podrás recogerlo en Circle Academy cuando esté listo.',
     help: '¿Tienes alguna duda? Escríbenos a', or: 'o', ignore: 'Si no solicitaste la reserva, puedes ignorar este correo.',
   },
