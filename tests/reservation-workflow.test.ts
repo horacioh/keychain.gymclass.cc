@@ -17,7 +17,7 @@ const now = Math.floor(Date.now() / 1000);
 const key = '12e45678-e89b-42d3-a456-426614174000';
 const url = 'https://keychains.example.test';
 const reservation = {
-  name: 'Test Buyer', email: 'buyer@example.test', phone: '600123456', phoneCode: '+34',
+  name: 'Test\r\nBuyer\u0000 <b>', email: 'buyer@example.test', phone: '600\n123456', phoneCode: '+34',
   language: 'es', items: [{ id: 'white', qty: 1 }], total: 800, turnstileToken: 'valid',
 };
 
@@ -107,7 +107,7 @@ test('requires a valid challenge and persists one row for concurrent same-key su
       from: env.RESERVATION_FROM_EMAIL,
       to: [env.ADMIN_NOTIFY_EMAIL],
       subject: 'Nueva reserva #2 · BJJ Keychain',
-      text: expect.stringContaining('Reserva #2 · Correo sin verificar\nNombre: Test Buyer\nTeléfono: +34600123456'),
+      text: expect.stringContaining('Reserva #2 · Correo sin verificar\nNombre: Test Buyer <b>\nTeléfono: +34600123456'),
     }]);
     expect(adminNotices[0].text).toContain('1 × Cinturón blanco');
     expect(adminNotices[0].text).toMatch(/Total estimado: 8\s€/);

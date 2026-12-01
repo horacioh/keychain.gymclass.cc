@@ -40,12 +40,12 @@ export function validateReservation(input: unknown) {
   if (!input || typeof input !== 'object') return { error: 'invalid' } as const;
   const data = input as Record<string, unknown>;
   const { language, delivery } = data;
-  const name = bounded(data.name, 120);
+  const name = bounded(data.name, 120)?.replace(/\s+/gu, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').trim();
   const email = bounded(data.email, 254);
   const phone = normalizePhone(data.phoneCode, data.phone);
   const notes = bounded(data.notes ?? '', 1000);
   if ((language !== 'en' && language !== 'es') || (delivery !== undefined && delivery !== 'pickup')
-    || !name || !email || !/^[^\s@]+@[^\s@]+$/.test(email)
+    || !name || !email || !/^[^\s@\p{Cc}\p{Cf}]+@[^\s@\p{Cc}\p{Cf}]+$/u.test(email)
     || !phone
     || notes === null || !Array.isArray(data.items) || !data.items.length || data.items.length > products.length) {
     return { error: 'invalid' } as const;
