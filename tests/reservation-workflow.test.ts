@@ -18,7 +18,7 @@ const key = '12e45678-e89b-42d3-a456-426614174000';
 const url = 'https://keychains.example.test';
 const reservation = {
   name: 'Test Buyer', email: 'buyer@example.test', phone: '600123456',
-  language: 'es', delivery: 'pickup', items: [{ id: 'white', qty: 1 }], total: 900, turnstileToken: 'valid',
+  language: 'es', delivery: 'pickup', items: [{ id: 'white', qty: 1 }], total: 800, turnstileToken: 'valid',
 };
 
 function database() {

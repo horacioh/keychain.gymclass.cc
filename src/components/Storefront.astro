@@ -41,7 +41,8 @@ const t = copy[language];
         <div class="products">
           {products.map((product) => {
             const bundle = isBundle(product.id);
-            const alt = product.id === 'bundle' ? t.bundleAlt : product.id === 'bundle-teacher' ? t.teacherBundleAlt : product.name[language];
+            const bundleCopy = isBundle(product.id) ? t.bundles[product.id] : null;
+            const alt = bundleCopy?.alt ?? product.name[language];
             const size = bundle ? 1000 : 1600;
             const slides = productSlides(product, language);
             const dialogId = `details-${product.id}`;
@@ -52,7 +53,7 @@ const t = copy[language];
                 </button>
                 <div class="product-body">
                   <h3><button class="product-trigger" type="button" data-open-details aria-haspopup="dialog" aria-controls={dialogId}>{product.name[language]}</button></h3>
-                  {bundle && <p class="bundle-detail">{product.id === 'bundle' ? t.bundleDetail : t.teacherBundleDetail}</p>}
+                  {bundleCopy && <p class="bundle-detail">{bundleCopy.detail}</p>}
                   <ProductControls product={product} language={language} />
                 </div>
                 <dialog class="product-dialog" id={dialogId} aria-labelledby={`${dialogId}-title`} aria-describedby={`${dialogId}-description`}>
@@ -315,7 +316,10 @@ const t = copy[language];
       const productLabel = document.createElement('span');
       productLabel.textContent = `${qty} × ${product.name[language]}`;
       const price = document.createElement('span');
-      price.textContent = formatPrice(qty * cents, language);
+      const regular = document.createElement('del');
+      regular.className = 'mr-1.5 text-[var(--muted)] font-normal';
+      regular.textContent = formatPrice(qty * product.regularPrice, language);
+      price.append(regular, formatPrice(qty * cents, language));
       line.append(productLabel, price);
       list.append(line);
       reservationItems.append(line.cloneNode(true));

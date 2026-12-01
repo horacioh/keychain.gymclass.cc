@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
 import { productSlides } from '../src/config/gallery';
-import { products } from '../src/config/products';
+import { isBundle, products } from '../src/config/products';
 
 test('each single product has four ordered slides with existing assets and localized alt text', async () => {
-  for (const product of products.slice(0, 6)) {
+  for (const product of products.filter(({ id }) => !isBundle(id))) {
     const en = productSlides(product, 'en');
     const es = productSlides(product, 'es');
     expect(en.map(({ src }) => src)).toEqual([
@@ -21,9 +21,10 @@ test('each single product has four ordered slides with existing assets and local
   }
 });
 
-test('bundles have no slideshow in either language', () => {
-  for (const bundle of products.slice(6)) {
+test('bundles have an existing cover and no slideshow in either language', async () => {
+  for (const bundle of products.filter(({ id }) => isBundle(id))) {
     expect(productSlides(bundle, 'en')).toEqual([]);
     expect(productSlides(bundle, 'es')).toEqual([]);
+    expect(await Bun.file(`${import.meta.dir}/../public${bundle.image}`).exists()).toBe(true);
   }
 });

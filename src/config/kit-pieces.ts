@@ -22,6 +22,10 @@ export const kitPieces = {
   blue: regular,
   purple: regular,
   brown: regular,
+  grey: regular,
+  yellow: regular,
+  orange: regular,
+  green: regular,
   black: { ...base, black: 0, red: 16, white: 8, whiteDouble: 0 },
   'black-teacher': { ...base, black: 0, red: 16, white: 8, whiteDouble: 3 },
 } as const satisfies Record<KitVariant, Pieces>;

@@ -4,14 +4,14 @@ import { supplierBreakdown, supplierCopy } from '../src/config/supplier';
 
 const pickup = {
   name: ' Test Reservation ', email: 'reservation@example.test', phone: '+34 600 123 456',
-  language: 'en', delivery: 'pickup', items: [{ id: 'white', qty: 2 }], total: 1800,
+  language: 'en', delivery: 'pickup', items: [{ id: 'white', qty: 2 }], total: 1600,
 };
 
 test('snapshots catalog prices, normalizes contact data and does not retain pickup addresses', () => {
   const result = validateReservation({ ...pickup, street: 'Do not store this', items: [{ id: 'white', qty: 2, unitPrice: 1 }] });
   expect(result.value).toMatchObject({
     name: 'Test Reservation', street: null, postalCode: null, city: null, shipping: 0,
-    subtotal: 1800, items: [{ id: 'white', qty: 2, unitPrice: 900 }],
+    subtotal: 1600, items: [{ id: 'white', qty: 2, unitPrice: 800 }],
   });
   expect(validateReservation({ ...pickup, total: 2 })).toEqual({ error: 'price_changed' });
 });
@@ -30,7 +30,7 @@ test.each([
   expect(validateReservation({ ...pickup, ...patch })).toEqual({ error: 'invalid' });
 });
 
-const shipping = { ...pickup, language: 'es', delivery: 'shipping', total: 2300, street: 'Calle de prueba 1', city: 'Barcelona' };
+const shipping = { ...pickup, language: 'es', delivery: 'shipping', total: 2100, street: 'Calle de prueba 1', city: 'Barcelona' };
 
 test.each(['08012', '32001', '50001'])('accepts mainland postcode %s and includes shipping', postalCode => {
   const result = validateReservation({ ...shipping, postalCode });
@@ -54,21 +54,36 @@ test('expands collections, counts single kits and filters cancelled and already 
     { id: 4, status: 'sin_verificar', supplier_ordered: 0, items: [{ id: 'black', qty: 5, unitPrice: 900 }] },
   ];
   const pending = supplierBreakdown(reservations, { confirmedOnly: false });
-  expect(pending.counts.map(kit => kit.qty)).toEqual([2, 2, 2, 2, 2, 3]);
+  expect(pending.counts.map(kit => kit.qty)).toEqual([2, 2, 2, 2, 2, 3, 0, 0, 0, 0]);
   expect(pending.total).toBe(13);
   expect(pending.included).toBe(1);
   const all = supplierBreakdown(reservations, { pendingOnly: false, confirmedOnly: false });
-  expect(all.counts.map(kit => kit.qty)).toEqual([4, 3, 3, 3, 2, 4]);
+  expect(all.counts.map(kit => kit.qty)).toEqual([4, 3, 3, 3, 2, 4, 0, 0, 0, 0]);
   expect(all.total).toBe(19);
   expect(all.included).toBe(2);
   expect(supplierBreakdown(reservations).total).toBe(0);
   const confirmed = supplierBreakdown(reservations.map(row => ({ ...row, supplier_ordered: 0 })));
-  expect(confirmed.counts.map(kit => kit.qty)).toEqual([2, 1, 1, 1, 0, 1]);
+  expect(confirmed.counts.map(kit => kit.qty)).toEqual([2, 1, 1, 1, 0, 1, 0, 0, 0, 0]);
   expect(confirmed.pieces).toEqual({ post: 6, cap: 6, steel: 6, black: 60, red: 16, white: 33, whiteDouble: 3 });
   expect(confirmed.totalPieces).toBe(130);
   expect(confirmed.orders).toEqual([{ id: 2, counts: confirmed.counts.filter(row => row.qty), pieces: confirmed.pieces }]);
   expect(supplierCopy(confirmed)).toContain('Total de piezas: 130\n\nPor reserva\n#2\nLlaveros:');
   expect(supplierCopy(confirmed)).not.toContain('#1');
+});
+
+test('prices a kids’ bundle and a single belt and counts their kits for the supplier', () => {
+  const items = [{ id: 'bundle-kids', qty: 1 }, { id: 'grey', qty: 2 }];
+  const result = validateReservation({ ...pickup, items, total: 4600 });
+  expect(result.value).toMatchObject({
+    subtotal: 4600,
+    items: [{ id: 'bundle-kids', qty: 1, unitPrice: 3000 }, { id: 'grey', qty: 2, unitPrice: 800 }],
+  });
+  expect(validateReservation({ ...pickup, items, total: 5700 })).toEqual({ error: 'price_changed' });
+  const breakdown = supplierBreakdown([{ id: 5, items: result.value!.items, status: 'confirmado', supplier_ordered: 0 }]);
+  expect(breakdown.orders[0].counts).toEqual([
+    { id: 'white', qty: 1 }, { id: 'grey', qty: 3 }, { id: 'yellow', qty: 1 }, { id: 'orange', qty: 1 }, { id: 'green', qty: 1 },
+  ]);
+  expect(breakdown.pieces).toEqual({ post: 7, cap: 7, steel: 7, black: 84, red: 0, white: 35, whiteDouble: 0 });
 });
 
 test('flags both possible duplicates within 24h, independent of case and item order', () => {

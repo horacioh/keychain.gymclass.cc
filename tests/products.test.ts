@@ -1,19 +1,18 @@
 import { expect, test } from 'bun:test';
-import { getCompareAtPrice, getUnitPrice, type ProductId } from '../src/config/products';
+import { getUnitPrice, isBundle, kitsFor, products } from '../src/config/products';
 
-test('compares the two bundle prices to the correct sets of individual belts', () => {
-  expect(getUnitPrice('bundle')).toBe(3900);
-  expect(getUnitPrice('bundle-teacher')).toBe(4000);
-  expect(getCompareAtPrice('bundle')).toBe(4500);
-  expect(getCompareAtPrice('bundle-teacher')).toBe(4700);
-  expect(getCompareAtPrice('black-teacher')).toBeNull();
+test('each single belt is €8, with €9 as its regular price', () => {
+  for (const product of products.filter(({ id }) => !isBundle(id))) {
+    expect(getUnitPrice(product.id)).toBe(800);
+    expect(product.regularPrice).toBe(900);
+  }
 });
 
-test('uses current component prices and hides compare-at prices that are not savings', () => {
-  const overrides: Partial<Record<ProductId, number>> = { blue: 1000, black: 1800, 'black-teacher': 1400, bundle: 5500, 'bundle-teacher': 5100 };
-  const price = (id: ProductId) => overrides[id] ?? getUnitPrice(id);
-  expect(getCompareAtPrice('bundle', price)).toBeNull();
-  expect(getCompareAtPrice('bundle-teacher', price)).toBeNull();
-  overrides['bundle-teacher'] = 5000;
-  expect(getCompareAtPrice('bundle-teacher', price)).toBe(5100);
+test('all three collections are €30 and retain their own regular prices and contents', () => {
+  expect(products.filter(({ id }) => isBundle(id)).map(({ id, regularPrice }) => [id, getUnitPrice(id), regularPrice])).toEqual([
+    ['bundle', 3000, 3900], ['bundle-teacher', 3000, 4000], ['bundle-kids', 3000, 3900],
+  ]);
+  expect(kitsFor('bundle')).toEqual(['white', 'blue', 'purple', 'brown', 'black']);
+  expect(kitsFor('bundle-teacher')).toEqual(['white', 'blue', 'purple', 'brown', 'black-teacher']);
+  expect(kitsFor('bundle-kids')).toEqual(['white', 'grey', 'yellow', 'orange', 'green']);
 });

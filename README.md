@@ -14,7 +14,13 @@ bunx wrangler pages dev dist
 
 Open the local storefront on localhost or visit `/admin/` with the local `ADMIN_PASSWORD`. The template values and the [Cloudflare Turnstile test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) are only for local testing. Without a Resend key, the local Wrangler console prints the confirmation link; a non-local deployment never logs the link. Keep `.dev.vars` untracked. `bun run dev` serves the Astro pages without the reservation API. Run `bun run check` and `bun run test`.
 
-Edit the prices in cents in `src/config/products.ts`. The bundle comparison is calculated from the prices of individual kits. The API calculates totals from the catalog and saves a price snapshot with each reservation.
+Edit the prices in cents in `src/config/products.ts`. The storefront displays the regular price struck through beside the current price. The API calculates totals from the catalog and saves a price snapshot with each reservation.
+
+Regenerate the kids’ product gallery and bundle art with Blender 4.5:
+
+```sh
+blender --background --python-exit-code 1 --python scripts/render-kids-belts.py -- public --samples 24
+```
 
 ## Cloudflare Pages setup
 
