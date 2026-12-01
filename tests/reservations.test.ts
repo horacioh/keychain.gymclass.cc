@@ -30,6 +30,16 @@ test('normalizes pasted Unicode spaces and dashes in phone numbers', () => {
   expect(validateReservation({ ...pickup, phoneCode: '+52', phone: '(55) 1234-5678' }).value?.phone).toBe('+525512345678');
 });
 
+test.each([
+  ['+33', '06 12 34 56 78', '+33612345678'],
+  ['+44', '07700 900123', '+447700900123'],
+  ['+49', '030 12345678', '+493012345678'],
+  ['+33', '+33 (0)6 12 34 56 78', '+33612345678'],
+  ['+39', '06 6982 0000', '+390669820000'],
+])('normalizes national dialing for %s with %s', (phoneCode, phone, expected) => {
+  expect(validateReservation({ ...pickup, phoneCode, phone }).value?.phone).toBe(expected);
+});
+
 test('keeps contact fields on one line without removing line breaks from notes', () => {
   const result = validateReservation({ ...pickup, name: ' Ana\r\n\tGarcía\u0000\u202e ',
     phone: '600\r\n123\t456', notes: 'Primera línea\nSegunda línea' });
