@@ -1,5 +1,6 @@
 import type { Language } from './products';
 import { academy, academyPickup } from './academy';
+import { contactEmail } from './contact';
 
 export const legalDocuments = ['notice', 'terms', 'privacy'] as const;
 export type LegalDocument = (typeof legalDocuments)[number];
@@ -20,12 +21,12 @@ export function legalSlug(language: Language, document: LegalDocument) {
 type Operator = { name: string; address: string; email: string; registration?: string };
 
 const operator: Record<Language, Operator> = {
-  en: { name: 'Guisselle Marie Quiroga De Croz', address: 'Carrer Gran de Gràcia 78, 1º, 08012 Barcelona, Spain', email: 'reservas@gymclass.cc' },
-  es: { name: 'Guisselle Marie Quiroga De Croz', address: 'Carrer Gran de Gràcia 78, 1º, 08012 Barcelona, España', email: 'reservas@gymclass.cc' },
+  en: { name: 'Guisselle Marie Quiroga De Croz', address: 'Carrer Gran de Gràcia 78, 1º, 08012 Barcelona, Spain', email: contactEmail },
+  es: { name: 'Guisselle Marie Quiroga De Croz', address: 'Carrer Gran de Gràcia 78, 1º, 08012 Barcelona, España', email: contactEmail },
 };
 const en = operator.en;
 const es = operator.es;
-const privacy = { label: 'info@gymclass.cc', href: 'mailto:info@gymclass.cc' };
+const privacy = { label: contactEmail, href: `mailto:${contactEmail}` };
 const aepd = { label: 'AEPD', href: 'https://www.aepd.es/' };
 
 type Section = { heading: string; paragraphs: string[]; link?: { label: string; href: string } };

@@ -1,3 +1,4 @@
+import { contactEmail } from '../../src/config/contact';
 import { formatPrice, products, type Language } from '../../src/config/products';
 import { receiptCopy, receiptOrigin, receiptResponsive, reservationReceiptContent, escapeReceiptHtml,
   type ReceiptStage, type ReceiptSummary, type ReservationReceipt } from '../../src/config/reservation-receipt';
@@ -56,7 +57,7 @@ export async function sendAdminReservationEmail(env: Env, reservation: Reservati
   if (!env.RESEND_API_KEY) return;
   const { id, name, email, phone, items, subtotal, shipping, notes } = reservation;
   const lines = (JSON.parse(items) as Item[]).map(({ id, qty }) => `${qty} × ${products.find(product => product.id === id)?.name.es ?? id}`);
-  return sendEmail(env, env.ADMIN_NOTIFY_EMAIL?.trim() || 'pedidos@gymclass.cc', `Nueva reserva #${id} · BJJ Keychain`, [
+  return sendEmail(env, env.ADMIN_NOTIFY_EMAIL?.trim() || contactEmail, `Nueva reserva #${id} · BJJ Keychain`, [
     `Reserva #${id} · Correo verificado`,
     `Nombre: ${name}`,
     `Correo: ${email}`,
