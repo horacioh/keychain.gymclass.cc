@@ -1,19 +1,16 @@
 ---
-import { formatPrice, getCompareAtPrice, isBundle, type Language, type Product } from '../config/products';
+import { formatPrice, type Language, type Product } from '../config/products';
 import { copy } from '../config/copy';
 
 interface Props { product: Product; language: Language }
 const { product, language } = Astro.props;
 const t = copy[language];
-const compareAt = getCompareAtPrice(product.id);
 ---
 <div class="product-actions flex flex-wrap items-center justify-between gap-2" data-product-controls>
   <p class="product-price flex flex-wrap items-baseline gap-x-2">
-    {isBundle(product.id) && (
-      <span class="text-[var(--muted)] font-normal" hidden={compareAt === null}>
-        <span class="sr-only">{t.separatePrice} </span><del>{compareAt !== null ? formatPrice(compareAt, language) : ''}</del>
-      </span>
-    )}
+    <span class="text-[var(--muted)] font-normal">
+      <span class="sr-only">{t.regularPrice} </span><del>{formatPrice(product.regularPrice, language)}</del>
+    </span>
     <span>{formatPrice(product.unitPrice, language)}</span>
   </p>
   <div class="stepper inline-flex items-center" role="group" aria-label={product.name[language]}>
