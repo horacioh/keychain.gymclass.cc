@@ -36,11 +36,17 @@ function bounded(value: unknown, limit: number) {
   return typeof value === 'string' && value.length <= limit ? value.trim() : null;
 }
 
+function normalizeName(value: unknown) {
+  if (typeof value !== 'string' || value.length > 120) return null;
+  return value.replace(/\p{Cc}/gu, char => /\p{White_Space}/u.test(char) ? ' ' : '')
+    .replace(/\p{White_Space}+/gu, ' ').replace(/^ +| +$/g, '');
+}
+
 export function validateReservation(input: unknown) {
   if (!input || typeof input !== 'object') return { error: 'invalid' } as const;
   const data = input as Record<string, unknown>;
   const { language, delivery } = data;
-  const name = bounded(data.name, 120)?.replace(/\s+/gu, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').trim();
+  const name = normalizeName(data.name);
   const email = bounded(data.email, 254);
   const phone = normalizePhone(data.phoneCode, data.phone);
   const notes = bounded(data.notes ?? '', 1000);

@@ -41,10 +41,15 @@ test.each([
 });
 
 test('keeps contact fields on one line without removing line breaks from notes', () => {
-  const result = validateReservation({ ...pickup, name: ' Ana\r\n\tGarcía\u0000\u202e ',
+  const result = validateReservation({ ...pickup, name: ' Ana\r\n\t\u0085\u2028\u2029García\u0000\u009f ',
     phone: '600\r\n123\t456', notes: 'Primera línea\nSegunda línea' });
   expect(result.value).toMatchObject({ name: 'Ana García', phone: '+34600123456', notes: 'Primera línea\nSegunda línea' });
   expect(validateReservation({ ...pickup, email: 'buyer\u0000@example.test' })).toEqual({ error: 'invalid' });
+});
+
+test('preserves Unicode joiners in names', () => {
+  const name = 'علی\u200cرضا فاطمه\u200dزهرا';
+  expect(validateReservation({ ...pickup, name }).value?.name).toBe(name);
 });
 
 test.each([
