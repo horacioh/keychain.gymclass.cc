@@ -1,3 +1,5 @@
+import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
+
 export const phoneCountries = [
   ['ES', '34'], ['PT', '351'], ['FR', '33'], ['GB', '44'], ['IT', '39'], ['DE', '49'],
   ['AD', '376'], ['AR', '54'], ['AT', '43'], ['BE', '32'], ['BO', '591'], ['BR', '55'], ['CA', '1'],
@@ -14,30 +16,25 @@ const trunkZeroCodes = [
   '+31', '+32', '+33', '+40', '+41', '+43', '+44', '+46', '+49', '+51', '+54', '+55', '+58',
   '+353', '+358', '+380', '+593', '+595',
 ];
-const shortCallingCode = /^\+(?:[17]|20|27|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58])/;
-const nationalLengths: Partial<Record<string, readonly [min: number, max: number]>> = {
-  '+376': [6, 6],
-};
-
-function joinPhone(code: string, national: string, stripTrunk: boolean) {
-  const local = stripTrunk ? national.replace(/^0/, '') : national;
-  const e164Max = 16 - code.length;
-  const [min, max] = nationalLengths[code] ?? [callingCodes.has(code) ? 7 : 4, e164Max];
-  return local.length >= min && local.length <= Math.min(max, e164Max) ? code + local : null;
-}
-
 export function normalizePhone(code: unknown, number: unknown) {
   if (typeof code !== 'string' || (code !== otherPhoneCode && !callingCodes.has(code)) || typeof number !== 'string' || number.length > 30
     || !/^\+?[0-9().\s\p{Pd}]+$/u.test(number.trim())) return null;
   const raw = number.trim();
   const digits = raw.replace(/[^+0-9]/g, '');
-  if (digits.startsWith('+')) {
-    if (!/^\+[1-9]/.test(digits)) return null;
-    const prefix = digits.match(shortCallingCode)?.[0] ?? digits.slice(0, 4);
-    const marker = raw.match(/^(\+[1-9][0-9]{0,2})[\s\p{Pd}]*\(0\)/u);
-    return joinPhone(prefix, digits.slice(prefix.length), (marker?.[1] === prefix && prefix !== '+39')
-      || trunkZeroCodes.includes(prefix));
+  if (!digits || (!digits.startsWith('+') && code === otherPhoneCode)) return null;
+
+  const international = digits.startsWith('+') ? digits : code + digits;
+  if (!/^\+[1-9]/.test(international)) return null;
+  let parsed = parsePhoneNumberFromString(international, { extract: false });
+  if (!parsed) return null;
+
+  const prefix = `+${parsed.countryCallingCode}`;
+  const marker = raw.match(/^(\+[1-9][0-9]{0,2})[\s\p{Pd}]*\(0\)/u);
+  if (parsed.number === international && international.startsWith(prefix + '0')
+    && (trunkZeroCodes.includes(prefix) || (marker?.[1] === prefix && prefix !== '+39'))) {
+    parsed = parsePhoneNumberFromString(prefix + international.slice(prefix.length + 1), { extract: false });
   }
-  if (code === otherPhoneCode) return null;
-  return joinPhone(code, digits, trunkZeroCodes.includes(code));
+
+  if (!parsed || parsed.number.length > 16 || !parsed.isPossible()) return null;
+  return prefix !== '+61' || parsed.isValid() ? parsed.number : null;
 }
