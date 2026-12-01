@@ -14,6 +14,12 @@ const trunkZeroCodes = [
   '+31', '+32', '+33', '+40', '+41', '+43', '+44', '+46', '+49', '+51', '+54', '+55', '+58',
   '+353', '+358', '+380', '+593', '+595',
 ];
+const shortCallingCode = /^\+(?:[17]|20|27|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58])/;
+
+function joinPhone(code: string, national: string, stripTrunk: boolean) {
+  const local = stripTrunk ? national.replace(/^0/, '') : national;
+  return /^[0-9]{7,}$/.test(local) && code.length + local.length <= 16 ? code + local : null;
+}
 
 export function normalizePhone(code: unknown, number: unknown) {
   if (typeof code !== 'string' || (code !== otherPhoneCode && !callingCodes.has(code)) || typeof number !== 'string' || number.length > 30
@@ -21,17 +27,12 @@ export function normalizePhone(code: unknown, number: unknown) {
   const raw = number.trim();
   const digits = raw.replace(/[^+0-9]/g, '');
   if (digits.startsWith('+')) {
+    if (!/^\+[1-9]/.test(digits)) return null;
+    const prefix = digits.match(shortCallingCode)?.[0] ?? digits.slice(0, 4);
     const marker = raw.match(/^(\+[1-9][0-9]{0,2})[\s\p{Pd}]*\(0\)/u);
-    if (marker && marker[1] !== '+39') {
-      const national = raw.slice(marker[0].length).replace(/\D/g, '');
-      const international = marker[1] + national;
-      return /^\+[1-9][0-9]{6,14}$/.test(international) ? international : null;
-    }
-    const trunkCode = trunkZeroCodes.find(prefix => digits.startsWith(prefix));
-    const international = trunkCode ? trunkCode + digits.slice(trunkCode.length).replace(/^0/, '') : digits;
-    return /^\+[1-9][0-9]{6,14}$/.test(international) ? international : null;
+    return joinPhone(prefix, digits.slice(prefix.length), (marker?.[1] === prefix && prefix !== '+39')
+      || trunkZeroCodes.includes(prefix));
   }
   if (code === otherPhoneCode) return null;
-  const local = trunkZeroCodes.includes(code) ? digits.replace(/^0/, '') : digits;
-  return /^[0-9]{7,}$/.test(local) && code.length + local.length <= 16 ? code + local : null;
+  return joinPhone(code, digits, trunkZeroCodes.includes(code));
 }

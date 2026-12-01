@@ -55,7 +55,9 @@ test.each([
   ['+34', '+44 (0)7700 900123', '+447700900123'],
   ['+34', '+39 06 6982 0000', '+390669820000'],
   ['+34', '+39 (0)6 6982 0000', '+390669820000'],
-  ['other', '+1234567', '+1234567'],
+  ['other', '+7 1234567', '+71234567'],
+  ['other', '+91 1234567', '+911234567'],
+  ['other', '+971 1234567', '+9711234567'],
   ['other', '+123456789012345', '+123456789012345'],
 ])('accepts international numbers with selection %s and input %s', (phoneCode, phone, expected) => {
   expect(validateReservation({ ...pickup, phoneCode, phone }).value?.phone).toBe(expected);
@@ -66,6 +68,9 @@ test.each([
   { phone: '' }, { phone: '123456' }, { phoneCode: undefined }, { phoneCode: '+999' },
   { phone: '12345678901234' }, { phoneCode: 'other', phone: '9012345678' },
   { phoneCode: 'other', phone: '+01234567' }, { phone: '+123456' }, { phone: '+1234567890123456' },
+  { phone: '+34 600123' }, { phoneCode: 'other', phone: '+44 (0)123456' },
+  { phoneCode: 'other', phone: '+7 123456' }, { phoneCode: 'other', phone: '+61 123456' },
+  { phoneCode: 'other', phone: '+971 123456' },
   { items: [] }, { items: [{ id: 'unknown', qty: 1 }] }, { items: [{ id: '__proto__', qty: 1 }] },
   { items: [{ id: 'white', qty: 21 }] }, { items: [{ id: 'white', qty: 0.5 }] },
   { items: [{ id: 'white', qty: 1 }, { id: 'white', qty: 1 }] },
