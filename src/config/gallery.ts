@@ -11,6 +11,6 @@ export function productSlides(product: Product, language: Language) {
     { src: product.image, alt: name, width: 1600, height: 1600 },
     { src: `/${product.id}-angle-v3.webp`, alt: `${name} — ${t.angle}`, width: 1600, height: 1600 },
     { src: `/${product.id}-stripes-v3.webp`, alt: `${name} — ${t.stripes} 0–${max}`, width: 2400, height: 1350 },
-    { src: `/${product.id}-exploded-v3.webp`, alt: `${name} — ${t.parts}`, width: 1600, height: 1600 },
+    { src: `/${product.id}-exploded-v4.webp`, alt: `${name} — ${t.parts}`, width: 1600, height: 1600 },
   ];
 }
