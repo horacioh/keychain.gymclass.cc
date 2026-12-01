@@ -3,14 +3,14 @@ import { flagPossibleDuplicates, validateReservation, type Reservation } from '.
 import { supplierBreakdown, supplierCopy } from '../src/config/supplier';
 
 const pickup = {
-  name: ' Test Reservation ', email: 'reservation@example.test', phone: '+34 600 123 456',
-  language: 'en', delivery: 'pickup', items: [{ id: 'white', qty: 2 }], total: 1600,
+  name: ' Test Reservation ', email: 'reservation@example.test', phoneCode: '+34', phone: '600 123 456',
+  language: 'en', items: [{ id: 'white', qty: 2 }], total: 1600,
 };
 
 test('snapshots catalog prices, normalizes contact data and does not retain pickup addresses', () => {
   const result = validateReservation({ ...pickup, street: 'Do not store this', items: [{ id: 'white', qty: 2, unitPrice: 1 }] });
   expect(result.value).toMatchObject({
-    name: 'Test Reservation', street: null, postalCode: null, city: null, shipping: 0,
+    name: 'Test Reservation', phone: '+34600123456', delivery: 'pickup', street: null, postalCode: null, city: null, shipping: 0,
     subtotal: 1600, items: [{ id: 'white', qty: 2, unitPrice: 800 }],
   });
   expect(validateReservation({ ...pickup, total: 2 })).toEqual({ error: 'price_changed' });
@@ -26,11 +26,14 @@ test('snapshots the instructor black belt offer and rejects its old checkout tot
 
 test('normalizes pasted Unicode spaces and dashes in phone numbers', () => {
   const phone = '+34\u00a0600\u202f123\u2011456';
-  expect(validateReservation({ ...pickup, phone }).value?.phone).toBe('+34 600 123-456');
+  expect(validateReservation({ ...pickup, phone }).value?.phone).toBe('+34600123456');
+  expect(validateReservation({ ...pickup, phoneCode: '+52', phone: '(55) 1234-5678' }).value?.phone).toBe('+525512345678');
 });
 
 test.each([
   { language: 'fr' }, { delivery: 'elsewhere' }, { email: 'invalid' }, { phone: 'abc' }, { name: ' ' },
+  { phone: '' }, { phone: '123456' }, { phoneCode: undefined }, { phoneCode: '+999' },
+  { phone: '+525512345678' }, { phone: '12345678901234' },
   { items: [] }, { items: [{ id: 'unknown', qty: 1 }] }, { items: [{ id: '__proto__', qty: 1 }] },
   { items: [{ id: 'white', qty: 21 }] }, { items: [{ id: 'white', qty: 0.5 }] },
   { items: [{ id: 'white', qty: 1 }, { id: 'white', qty: 1 }] },
@@ -40,18 +43,9 @@ test.each([
 
 const shipping = { ...pickup, language: 'es', delivery: 'shipping', total: 2100, street: 'Calle de prueba 1', city: 'Barcelona' };
 
-test.each(['08012', '32001', '50001'])('accepts mainland postcode %s and includes shipping', postalCode => {
-  const result = validateReservation({ ...shipping, postalCode });
-  expect(result.value).toMatchObject({ shipping: 500, postalCode, language: 'es' });
-});
-
-test.each(['07001', '35001', '38001', '51001', '52001', '00000', '0801'])('rejects ineligible postcode %s', postalCode => {
-  expect(validateReservation({ ...shipping, postalCode })).toEqual({ error: 'postcode' });
-});
-
-test('requires street and city for shipping', () => {
-  expect(validateReservation({ ...shipping, postalCode: '08012', city: '' })).toEqual({ error: 'invalid' });
-  expect(validateReservation({ ...shipping, postalCode: '08012', street: '' })).toEqual({ error: 'invalid' });
+test('rejects new shipping orders even with a formerly valid address and total', () => {
+  expect(validateReservation({ ...shipping, postalCode: '08012' })).toEqual({ error: 'invalid' });
+  expect(validateReservation({ ...pickup, total: shipping.total })).toEqual({ error: 'price_changed' });
 });
 
 test('expands collections, counts single kits and filters cancelled and already ordered reservations', () => {

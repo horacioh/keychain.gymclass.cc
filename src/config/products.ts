@@ -1,7 +1,6 @@
 const singlePrice = { unitPrice: 800, regularPrice: 900 } as const;
 const BUNDLE_PRICE = 3_000;
 export const MAX_QUANTITY = 20;
-export const SHIPPING_PRICE = 500;
 
 export const products = [
   { id: 'white', name: { en: 'White belt', es: 'Cinturón blanco' }, image: '/belt-white.webp', ...singlePrice },

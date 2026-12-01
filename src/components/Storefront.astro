@@ -5,11 +5,15 @@ import ProductGallery from './ProductGallery.astro';
 import { copy, productDescriptions } from '../config/copy';
 import { productSlides } from '../config/gallery';
 import { legalPath } from '../config/legal';
-import { formatPrice, isBundle, products, SHIPPING_PRICE, type Language } from '../config/products';
+import { phoneCountries } from '../config/phone';
+import { formatPrice, isBundle, products, type Language } from '../config/products';
 
 interface Props { language: Language }
 const { language } = Astro.props;
 const t = copy[language];
+const regions = new Intl.DisplayNames([language], { type: 'region' });
+const phoneOptions = phoneCountries.map(([country, code]) => ({ country, code, label: regions.of(country) ?? country }))
+  .sort((a, b) => a.label.localeCompare(b.label, language));
 ---
 <Site language={language} title={language === 'en' ? 'Your belt, on your keys' : 'Tu cinturón, en tus llaves'} description={t.pitch}>
   <main class="wrap">
@@ -31,7 +35,7 @@ const t = copy[language];
         data-language={language}
         data-pending={t.pending}
         data-error={t.reservationError}
-        data-postcode-error={t.postcodeError}
+        data-phone-error={t.phoneError}
         data-challenge-error={t.challengeError}
         data-rate-limit-error={t.rateLimitError}
         data-key-conflict-error={t.keyConflictError}
@@ -84,7 +88,7 @@ const t = copy[language];
               <output data-total aria-live="polite">{formatPrice(0, language)}</output>
             </div>
             <button class="button button-dark w-full" type="button" data-reserve-button aria-haspopup="dialog" aria-controls="reservation-form" disabled>
-              {t.reserve}<span aria-hidden="true">↗</span>
+              {t.reserve}
             </button>
             <p class="cart-charge">{t.charge}</p>
           </div>
@@ -104,23 +108,17 @@ const t = copy[language];
           <form method="post" data-reservation-form>
             <fieldset class="grid gap-3" data-reservation-details>
               <label>{t.form.name}<input name="name" autocomplete="name" maxlength="120" required autofocus /></label>
+              <label>{t.form.email}<input name="email" type="email" autocomplete="email" maxlength="254" required /></label>
               <div class="reservation-fields">
-                <label>{t.form.email}<input name="email" type="email" autocomplete="email" maxlength="254" required /></label>
-                <label>{t.form.phone}<input name="phone" type="tel" autocomplete="tel" maxlength="30" required /></label>
+                <label>{t.form.phoneCode}
+                  <select name="phoneCode" autocomplete="tel-country-code" required>
+                    {phoneOptions.map(({ country, code, label }) => (
+                      <option value={`+${code}`} selected={country === 'ES'}>{label} (+{code})</option>
+                    ))}
+                  </select>
+                </label>
+                <label>{t.form.phone}<input name="phone" type="tel" autocomplete="tel-national" maxlength="30" required /></label>
               </div>
-              <label>{t.form.delivery}
-                <select name="delivery" autocomplete="off">
-                  <option value="pickup">{t.form.pickup}</option>
-                  <option value="shipping">{t.form.shipping} ({formatPrice(SHIPPING_PRICE, language)})</option>
-                </select>
-              </label>
-              <fieldset class="reservation-address" data-shipping-address hidden disabled>
-                <label>{t.form.address}<input name="street" autocomplete="street-address" maxlength="200" required /></label>
-                <div class="reservation-fields">
-                  <label>{t.form.postalCode}<input name="postalCode" autocomplete="postal-code" inputmode="numeric" pattern="[0-9]{5}" minlength="5" maxlength="5" required /></label>
-                  <label>{t.form.city}<input name="city" autocomplete="address-level2" maxlength="100" required /></label>
-                </div>
-              </fieldset>
               <label>{t.form.notes}<textarea name="notes" rows="2" maxlength="1000"></textarea></label>
             </fieldset>
             <div class="cart-total flex items-center justify-between gap-4">
@@ -130,7 +128,7 @@ const t = copy[language];
             <p class="reservation-error" data-challenge-error role="status" hidden>{t.challengeError}</p>
             <p class="reservation-error" data-reservation-error role="alert" hidden></p>
             <button class="button button-dark w-full" type="submit" data-submit-reservation>
-              <span data-submit-label>{t.form.submit}</span><span aria-hidden="true">↗</span>
+              <span data-submit-label>{t.form.submit}</span>
             </button>
             <p class="text-sm flex flex-wrap gap-x-4">
               <a class="underline underline-offset-2" href={legalPath(language, 'terms')} target="_blank" rel="noopener">{t.reviewTerms}</a>
@@ -160,7 +158,8 @@ const t = copy[language];
   import { setupProductDrawer } from './product-drawer';
   import { renderReservationChallenge } from './reservation-challenge';
   import { trackOpenPanel } from '../config/openpanel-web';
-  import { formatPrice, MAX_QUANTITY, products, SHIPPING_PRICE, type Language, type ProductId } from '../config/products';
+  import { normalizePhone } from '../config/phone';
+  import { formatPrice, MAX_QUANTITY, products, type Language, type ProductId } from '../config/products';
   import { reservationSubmitMachine } from '../config/reservation-submit';
 
   const trackAnalytics = import.meta.env.PUBLIC_OPENPANEL_CLIENT_ID ? trackOpenPanel : undefined;
@@ -178,8 +177,8 @@ const t = copy[language];
   const error = dialog.querySelector<HTMLElement>('[data-reservation-error]')!;
   const challenge = dialog.querySelector<HTMLElement>('[data-reservation-challenge]')!;
   const challengeError = dialog.querySelector<HTMLElement>('[data-challenge-error]')!;
-  const delivery = form.elements.namedItem('delivery') as HTMLSelectElement;
-  const address = dialog.querySelector<HTMLFieldSetElement>('[data-shipping-address]')!;
+  const phone = form.elements.namedItem('phone') as HTMLInputElement;
+  const phoneCode = form.elements.namedItem('phoneCode') as HTMLSelectElement;
   const reservationTotal = dialog.querySelector<HTMLOutputElement>('[data-reservation-total]')!;
   const reservationItems = dialog.querySelector<HTMLUListElement>('[data-reservation-items]')!;
   const mobileCart = store.querySelector<HTMLAnchorElement>('[data-mobile-cart]')!;
@@ -260,7 +259,6 @@ const t = copy[language];
   }));
   const isPending = () => actor.getSnapshot().matches('submitting');
   const errorMessages: Record<string, string | undefined> = {
-    postcode: store.dataset.postcodeError,
     price_changed: store.dataset.priceChanged,
     challenge: store.dataset.challengeError,
     rate_limit: store.dataset.rateLimitError,
@@ -289,12 +287,6 @@ const t = copy[language];
   }
 
   let subtotal = 0;
-  function renderDelivery() {
-    const shipping = delivery.value === 'shipping';
-    address.disabled = address.hidden = !shipping;
-    reservationTotal.value = formatPrice(subtotal + (shipping ? SHIPPING_PRICE : 0), language);
-  }
-
   function render() {
     const pending = isPending();
     subtotal = 0;
@@ -335,7 +327,7 @@ const t = copy[language];
     details.disabled = pending;
     submit.disabled = pending || !challengeToken;
     label.textContent = pending ? store.dataset.pending ?? '' : submitLabel;
-    renderDelivery();
+    reservationTotal.value = formatPrice(subtotal, language);
   }
 
   function change(id: ProductId, delta: number) {
@@ -371,17 +363,22 @@ const t = copy[language];
     event.preventDefault();
     reserve.click();
   });
-  delivery.addEventListener('change', renderDelivery);
-  const editAttempt = () => { if (actor.getSnapshot().matches('error')) actor.send({ type: 'EDIT' }); };
-  form.addEventListener('input', editAttempt);
-  delivery.addEventListener('change', editAttempt);
+  form.addEventListener('input', () => {
+    phone.setCustomValidity('');
+    if (actor.getSnapshot().matches('error')) actor.send({ type: 'EDIT' });
+  });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     if (isPending() || !cart.size || !challengeToken) return;
+    if (!normalizePhone(phoneCode.value, phone.value)) {
+      phone.setCustomValidity(store.dataset.phoneError!);
+      phone.reportValidity();
+      return;
+    }
     const fields = Object.fromEntries(new FormData(form));
     actor.send({ type: 'SUBMIT', payload: {
       ...fields, language, turnstileToken: challengeToken,
-      total: subtotal + (fields.delivery === 'shipping' ? SHIPPING_PRICE : 0),
+      total: subtotal,
       items: products.flatMap(({ id }) => {
         const qty = cart.get(id);
         return qty ? [{ id, qty }] : [];

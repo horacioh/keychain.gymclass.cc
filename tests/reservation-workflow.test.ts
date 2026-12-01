@@ -17,8 +17,8 @@ const now = Math.floor(Date.now() / 1000);
 const key = '12e45678-e89b-42d3-a456-426614174000';
 const url = 'https://keychains.example.test';
 const reservation = {
-  name: 'Test Buyer', email: 'buyer@example.test', phone: '600123456',
-  language: 'es', delivery: 'pickup', items: [{ id: 'white', qty: 1 }], total: 800, turnstileToken: 'valid',
+  name: 'Test Buyer', email: 'buyer@example.test', phone: '600123456', phoneCode: '+34',
+  language: 'es', items: [{ id: 'white', qty: 1 }], total: 800, turnstileToken: 'valid',
 };
 
 function database() {
@@ -58,24 +58,35 @@ function reservationRequest(body = reservation, idempotencyKey = key) {
   });
 }
 
-test('requires a valid challenge and persists one row for concurrent same-key submissions; sends a signed link', async () => {
+test('requires a valid challenge and persists one row for concurrent same-key submissions; sends a signed link and a nonblocking admin notice', async () => {
   const { sql, db } = database();
   const env = {
     RESERVATIONS_DB: db, RESERVATION_SIGNING_SECRET: secret, TURNSTILE_SECRET_KEY: 'synthetic-turnstile',
     RESEND_API_KEY: 'synthetic-resend', RESERVATION_FROM_EMAIL: 'reservas@example.test',
+    ADMIN_NOTIFY_EMAIL: 'admin@example.test',
   };
-  const reserveWith = (request: Request) => reserve({ request, env } as unknown as Parameters<typeof reserve>[0]);
+  const background: Promise<unknown>[] = [];
+  const reserveWith = (request: Request) => reserve({
+    request, env, waitUntil: (promise: Promise<unknown>) => background.push(promise),
+  } as unknown as Parameters<typeof reserve>[0]);
   let link = '';
   let mailKey = '';
+  const adminNotices: { from: string; to: string[]; subject: string; text: string }[] = [];
   const replace = mock(async (input: string, init: RequestInit) => {
     if (input.includes('siteverify')) {
       const success = (init.body as URLSearchParams).get('response') === 'valid';
       return Response.json({ success, hostname: 'keychains.example.test', action: 'reservation' });
     }
     const mail = JSON.parse(String(init.body));
+    const idempotency = new Headers(init.headers).get('Idempotency-Key')!;
+    if (idempotency === `reservation-admin/${key}`) {
+      adminNotices.push(mail);
+      return new Response(null, { status: 500 });
+    }
     expect(mail.to).toEqual([reservation.email]);
     expect(mail.from).toBe(env.RESERVATION_FROM_EMAIL);
-    mailKey = new Headers(init.headers).get('Idempotency-Key')!;
+    mailKey = idempotency;
+    expect(mail.text).toContain('Circle Academy');
     link = mail.text.match(/https:\/\/[^\n ]+/)?.[0];
     return Response.json({ id: 'test-mail' });
   });
@@ -89,7 +100,18 @@ test('requires a valid challenge and persists one row for concurrent same-key su
     expect(sql.query('SELECT COUNT(*) AS count FROM reservations WHERE idempotency_key = ?').get(key)).toEqual({ count: 1 });
     expect(sql.query('SELECT status FROM reservations WHERE idempotency_key = ?').get(key)).toEqual({ status: 'sin_verificar' });
     expect((await reserveWith(reservationRequest({ ...reservation, notes: 'changed' } as typeof reservation))).status).toBe(409);
+    expect((await reserveWith(reservationRequest({ ...reservation, phoneCode: '+52' }))).status).toBe(409);
     expect(mailKey).toBe(`reservation/${key}`);
+    await Promise.all(background);
+    expect(adminNotices).toEqual([{
+      from: env.RESERVATION_FROM_EMAIL,
+      to: [env.ADMIN_NOTIFY_EMAIL],
+      subject: 'Nueva reserva #2 · BJJ Keychain',
+      text: expect.stringContaining('Reserva #2 · Correo sin verificar\nNombre: Test Buyer\nTeléfono: +34600123456'),
+    }]);
+    expect(adminNotices[0].text).toContain('1 × Cinturón blanco');
+    expect(adminNotices[0].text).toMatch(/Total estimado: 8\s€/);
+    expect(adminNotices[0].text).toContain(`${url}/admin/`);
   });
   expect(sql.query('SELECT status, verified_at FROM reservations WHERE id = 1').get()).toMatchObject({
     status: 'pendiente', verified_at: expect.any(String),

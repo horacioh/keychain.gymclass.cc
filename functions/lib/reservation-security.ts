@@ -23,6 +23,7 @@ export async function payloadHash(body: Record<string, unknown>) {
   const items = Array.isArray(body.items)
     ? body.items.map(item => [item?.id, item?.qty]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))) : body.items;
   const values = ['language', 'name', 'email', 'phone', 'delivery', 'street', 'postalCode', 'city', 'notes', 'total'].map(field => body[field]);
+  if (Object.hasOwn(body, 'phoneCode')) values.push(body.phoneCode);
   return hex(await crypto.subtle.digest('SHA-256', encoder.encode(JSON.stringify([...values, items]))));
 }
 

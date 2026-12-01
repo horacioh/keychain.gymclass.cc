@@ -1,7 +1,7 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Language } from '../../src/config/products';
 import { validateReservation } from '../../src/config/reservations';
-import { canSendReservationEmail, sendReservationEmail } from '../lib/reservation-mail';
+import { canSendReservationEmail, sendAdminReservationEmail, sendReservationEmail } from '../lib/reservation-mail';
 import { confirmationLink, createConfirmationToken, idempotencyKeyPattern, payloadHash, registerReservationAttempt, verifyTurnstile, VERIFICATION_TTL } from '../lib/reservation-security';
 import { json, readJson, type Env } from '../lib/http';
 
@@ -14,7 +14,7 @@ interface StoredAttempt {
   verification_expires_at: number;
 }
 
-export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   const input = await readJson(request, 16_384);
   const key = request.headers.get('Idempotency-Key');
   if (!key || !idempotencyKeyPattern.test(key) || !input || typeof input !== 'object' || Array.isArray(input)) {
@@ -41,14 +41,20 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         if (!attempt) return json({ error: 'challenge' }, 400);
       } else {
         const { language, name, email, phone, delivery, street, postalCode, city, notes, items, subtotal, shipping } = result.value;
-        attempt = await db.prepare(`
+        const created = await db.prepare(`
           INSERT INTO reservations (language, name, email, phone, delivery, street, postal_code, city, notes, items,
             subtotal, shipping, idempotency_key, payload_hash, verification_expires_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(idempotency_key) DO NOTHING
           RETURNING id, email, language, payload_hash, email_sent_at, verification_expires_at
         `).bind(language, name, email, phone, delivery, street, postalCode, city, notes, JSON.stringify(items),
-          subtotal, shipping, key, hash, now + VERIFICATION_TTL).first<StoredAttempt>() ?? await readAttempt();
+          subtotal, shipping, key, hash, now + VERIFICATION_TTL).first<StoredAttempt>();
+        if (created) {
+          waitUntil(sendAdminReservationEmail(env, result.value, created.id, request.url, key).catch(() => {
+            console.error('[reservations] Could not send the admin notification.');
+          }));
+        }
+        attempt = created ?? await readAttempt();
       }
     }
     if (!attempt) return json({ error: 'unavailable' }, 503);

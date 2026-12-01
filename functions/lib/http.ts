@@ -7,6 +7,7 @@ export type Env = {
   RESERVATION_SIGNING_SECRET?: string;
   RESEND_API_KEY?: string;
   RESERVATION_FROM_EMAIL?: string;
+  ADMIN_NOTIFY_EMAIL?: string;
 };
 
 export function json(data: unknown, status = 200, extraHeaders?: HeadersInit) {

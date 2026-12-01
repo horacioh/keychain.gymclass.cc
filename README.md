@@ -1,6 +1,6 @@
 # BJJ Keychain
 
-Bilingual Astro storefront for 3D-printed BJJ belt keychains. Visitors reserve items without paying; the operator contacts them to confirm availability, delivery and payment separately.
+Bilingual Astro storefront for 3D-printed BJJ belt keychains. Visitors reserve items without paying; the operator contacts them to confirm availability, pickup at Circle Academy and payment separately.
 
 ## Local development
 
@@ -31,6 +31,7 @@ blender --background --python-exit-code 1 --python scripts/render-kids-belts.py 
    - Build: `PUBLIC_TURNSTILE_SITE_KEY`, the production widget's site key. Add the storefront hostname to the widget.
    - Runtime secrets: a strong `ADMIN_PASSWORD`, the widget's `TURNSTILE_SECRET_KEY`, an independent random `RESERVATION_SIGNING_SECRET` (at least 32 bytes), and `RESEND_API_KEY` for a verified sending domain.
    - Runtime variable: `RESERVATION_FROM_EMAIL`, the verified sender address or `BJJ Keychain <reservas@example.test>` with a real verified domain. Rotating the signing secret invalidates outstanding links.
+   - Optional Pages runtime variable: `ADMIN_NOTIFY_EMAIL` (defaults to `reservas@gymclass.cc`). New reservations notify this address before the customer verifies their email. Notification failure does not block the reservation.
 5. Use the repository root as build root, `bun run build` as the build command, and `dist` as the output directory. Keep `functions/` at the repository root. Verify email delivery with the configured sender before opening reservations.
 
 At `/admin/` you can review reservations, change their status after email verification, and mark them as ordered from the supplier. The supplier totals default to confirmed reservations not yet ordered and never include unverified or cancelled reservations. **Copiar desglose** copies kit totals, piece totals and the breakdown for each reservation code without contact details. Edit kit piece counts in `src/config/kit-pieces.ts`.

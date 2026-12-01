@@ -1,0 +1,21 @@
+export const phoneCountries = [
+  ['ES', '34'], ['PT', '351'], ['FR', '33'], ['GB', '44'], ['IT', '39'], ['DE', '49'],
+  ['AR', '54'], ['AT', '43'], ['BE', '32'], ['BO', '591'], ['BR', '55'], ['CA', '1'],
+  ['CH', '41'], ['CL', '56'], ['CO', '57'], ['CR', '506'], ['CU', '53'], ['CZ', '420'],
+  ['DK', '45'], ['DO', '1'], ['EC', '593'], ['FI', '358'], ['GR', '30'], ['GT', '502'],
+  ['HN', '504'], ['IE', '353'], ['LU', '352'], ['MX', '52'], ['NI', '505'], ['NL', '31'],
+  ['NO', '47'], ['PA', '507'], ['PE', '51'], ['PL', '48'], ['PR', '1'], ['PY', '595'],
+  ['RO', '40'], ['SE', '46'], ['SV', '503'], ['UA', '380'], ['US', '1'], ['UY', '598'], ['VE', '58'],
+] as const;
+
+const callingCodes = new Set<string>(phoneCountries.map(([, code]) => `+${code}`));
+
+export function normalizePhone(code: unknown, number: unknown) {
+  if (typeof code !== 'string' || !callingCodes.has(code) || typeof number !== 'string' || number.length > 30
+    || !/^\+?[0-9().\s\p{Pd}]+$/u.test(number.trim())) return null;
+  const raw = number.trim();
+  const digits = raw.replace(/[^+0-9]/g, '');
+  if (digits.startsWith('+') && !digits.startsWith(code)) return null;
+  const local = digits.startsWith('+') ? digits.slice(code.length) : digits;
+  return /^[0-9]{7,}$/.test(local) && code.length + local.length <= 16 ? code + local : null;
+}
