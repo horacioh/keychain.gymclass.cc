@@ -5,7 +5,7 @@ import ProductGallery from './ProductGallery.astro';
 import { copy, productDescriptions } from '../config/copy';
 import { productSlides } from '../config/gallery';
 import { legalPath } from '../config/legal';
-import { phoneCountries } from '../config/phone';
+import { otherPhoneCode, phoneCountries } from '../config/phone';
 import { formatPrice, isBundle, products, type Language } from '../config/products';
 
 interface Props { language: Language }
@@ -115,6 +115,7 @@ const phoneOptions = phoneCountries.map(([country, code]) => ({ country, code, l
                     {phoneOptions.map(({ country, code, label }) => (
                       <option value={`+${code}`} selected={country === 'ES'}>{label} (+{code})</option>
                     ))}
+                    <option value={otherPhoneCode}>{t.form.otherPhoneCode}</option>
                   </select>
                 </label>
                 <label>{t.form.phone}<input name="phone" type="tel" autocomplete="tel-national" maxlength="30" required /></label>

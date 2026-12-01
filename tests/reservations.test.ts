@@ -48,9 +48,22 @@ test('keeps contact fields on one line without removing line breaks from notes',
 });
 
 test.each([
+  ['other', '+81 90-1234-5678', '+819012345678'],
+  ['other', '+61 412 345 678', '+61412345678'],
+  ['+34', '+52 (55) 1234 5678', '+525512345678'],
+  ['+34', '+44 (0)7700 900123', '+447700900123'],
+  ['+34', '+39 06 6982 0000', '+390669820000'],
+  ['other', '+1234567', '+1234567'],
+  ['other', '+123456789012345', '+123456789012345'],
+])('accepts international numbers with selection %s and input %s', (phoneCode, phone, expected) => {
+  expect(validateReservation({ ...pickup, phoneCode, phone }).value?.phone).toBe(expected);
+});
+
+test.each([
   { language: 'fr' }, { delivery: 'elsewhere' }, { email: 'invalid' }, { phone: 'abc' }, { name: ' ' },
   { phone: '' }, { phone: '123456' }, { phoneCode: undefined }, { phoneCode: '+999' },
-  { phone: '+525512345678' }, { phone: '12345678901234' },
+  { phone: '12345678901234' }, { phoneCode: 'other', phone: '9012345678' },
+  { phoneCode: 'other', phone: '+01234567' }, { phone: '+123456' }, { phone: '+1234567890123456' },
   { items: [] }, { items: [{ id: 'unknown', qty: 1 }] }, { items: [{ id: '__proto__', qty: 1 }] },
   { items: [{ id: 'white', qty: 21 }] }, { items: [{ id: 'white', qty: 0.5 }] },
   { items: [{ id: 'white', qty: 1 }, { id: 'white', qty: 1 }] },

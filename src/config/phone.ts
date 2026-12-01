@@ -8,19 +8,24 @@ export const phoneCountries = [
   ['RO', '40'], ['SE', '46'], ['SV', '503'], ['UA', '380'], ['US', '1'], ['UY', '598'], ['VE', '58'],
 ] as const;
 
+export const otherPhoneCode = 'other';
 const callingCodes = new Set<string>(phoneCountries.map(([, code]) => `+${code}`));
-const trunkZeroCodes = new Set([
+const trunkZeroCodes = [
   '+31', '+32', '+33', '+40', '+41', '+43', '+44', '+46', '+49', '+51', '+54', '+55', '+58',
   '+353', '+358', '+380', '+593', '+595',
-]);
+];
 
 export function normalizePhone(code: unknown, number: unknown) {
-  if (typeof code !== 'string' || !callingCodes.has(code) || typeof number !== 'string' || number.length > 30
+  if (typeof code !== 'string' || (code !== otherPhoneCode && !callingCodes.has(code)) || typeof number !== 'string' || number.length > 30
     || !/^\+?[0-9().\s\p{Pd}]+$/u.test(number.trim())) return null;
   const raw = number.trim();
   const digits = raw.replace(/[^+0-9]/g, '');
-  if (digits.startsWith('+') && !digits.startsWith(code)) return null;
-  const national = digits.startsWith('+') ? digits.slice(code.length) : digits;
-  const local = trunkZeroCodes.has(code) ? national.replace(/^0/, '') : national;
+  if (digits.startsWith('+')) {
+    const trunkCode = trunkZeroCodes.find(prefix => digits.startsWith(prefix));
+    const international = trunkCode ? trunkCode + digits.slice(trunkCode.length).replace(/^0/, '') : digits;
+    return /^\+[1-9][0-9]{6,14}$/.test(international) ? international : null;
+  }
+  if (code === otherPhoneCode) return null;
+  const local = trunkZeroCodes.includes(code) ? digits.replace(/^0/, '') : digits;
   return /^[0-9]{7,}$/.test(local) && code.length + local.length <= 16 ? code + local : null;
 }
