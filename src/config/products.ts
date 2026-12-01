@@ -9,7 +9,7 @@ export const products = [
   { id: 'purple', name: { en: 'Purple belt', es: 'Cinturón morado' }, image: '/belt-purple.webp', ...singlePrice },
   { id: 'brown', name: { en: 'Brown belt', es: 'Cinturón marrón' }, image: '/belt-brown.webp', ...singlePrice },
   { id: 'black', name: { en: 'Black belt', es: 'Cinturón negro' }, image: '/belt-black.webp', ...singlePrice },
-  { id: 'black-teacher', name: { en: 'Instructor black belt', es: 'Cinturón negro de instructor' }, image: '/belt-black-teacher.webp', ...singlePrice },
+  { id: 'black-teacher', name: { en: 'Instructor black belt', es: 'Cinturón negro de instructor' }, image: '/belt-black-teacher.webp', unitPrice: 1_000, regularPrice: 1_100 },
   { id: 'grey', name: { en: 'Kids’ grey belt', es: 'Cinturón gris infantil' }, image: '/belt-grey.webp', ...singlePrice },
   { id: 'yellow', name: { en: 'Kids’ yellow belt', es: 'Cinturón amarillo infantil' }, image: '/belt-yellow.webp', ...singlePrice },
   { id: 'orange', name: { en: 'Kids’ orange belt', es: 'Cinturón naranja infantil' }, image: '/belt-orange.webp', ...singlePrice },
