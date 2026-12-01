@@ -183,18 +183,27 @@ test('shares the customer receipt between the emails and the confirmation page, 
   const web = reservationReceiptContent('es', 'received', receipt);
   const verified = reservationReceiptContent('es', 'verified');
   expect(mail.subject).toMatch(/^Recordatorio:/);
+  for (const reminder of [false, true]) {
+    const unverified = renderCustomerEmail('es', receipt, link, reminder);
+    for (const body of [unverified.html, unverified.text]) {
+      expect(body).toContain('Cinturón azul');
+      expect(body).not.toContain(receipt.phone);
+      expect(body).not.toContain('Primera línea');
+      expect(body).not.toContain('Notas de la reserva');
+    }
+  }
   expect(mail.html).toContain('https://keychain.gymclass.cc/receipt-images/blue.jpg');
   expect(web.html).toContain('src="/belt-blue.webp"');
-  for (const { html, text } of [mail, web]) {
+  for (const { html } of [mail, web]) {
     for (const phrase of ['Confirmación de reserva', 'Hola, Ana:', 'Reserva n.º #42', '1 de diciembre de 2026',
       'Cinturón azul', 'Cliente', 'Recogida en mano', 'Total estimado', 'No se ha cobrado nada.']) {
       expect(html).toContain(phrase);
     }
     expect(html).toContain('Ana &lt;script&gt;');
-    expect(html).toContain('Primera línea<br>&lt;img src=x&gt;');
     expect(html).not.toContain('<img src=x>');
-    expect(text).toContain('> Primera línea\n> <img src=x>');
   }
+  expect(web.html).toContain('Primera línea<br>&lt;img src=x&gt;');
+  expect(web.text).toContain('> Primera línea\n> <img src=x>');
   expect(verified.html).toContain('Correo verificado');
   expect(verified.html).toContain('Circle Academy');
   expect(verified.html).not.toContain('Verifica tu reserva en 48 horas');
@@ -202,6 +211,8 @@ test('shares the customer receipt between the emails and the confirmation page, 
   const confirmed = renderCustomerEmail('en', receipt);
   expect(confirmed.html).toContain('Your order is confirmed');
   expect(confirmed.html).not.toContain('Verify my reservation');
+  expect(confirmed.html).toContain(receipt.phone);
+  expect(confirmed.html).toContain('Primera línea<br>&lt;img src=x&gt;');
   expect(confirmed.text).toContain('when it’s ready');
 });
 

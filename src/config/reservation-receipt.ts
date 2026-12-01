@@ -13,6 +13,7 @@ export type ReservationReceipt = {
   subtotal: number;
   shipping: number;
 };
+export type ReceiptSummary = Omit<ReservationReceipt, 'phone' | 'notes'>;
 
 export const receiptStorageKey = 'bjj-reservation-receipt';
 export const receiptOrigin = 'https://keychain.gymclass.cc';
@@ -72,7 +73,7 @@ export function escapeReceiptHtml(value: string) {
   return value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
 }
 
-export function reservationReceiptContent(language: Language, stage: ReceiptStage, receipt?: ReservationReceipt, link?: string, origin = '') {
+export function reservationReceiptContent(language: Language, stage: ReceiptStage, receipt?: ReceiptSummary & Partial<Pick<ReservationReceipt, 'phone' | 'notes'>>, link?: string, origin = '') {
   const t = receiptCopy[language];
   const e = escapeReceiptHtml;
   const home = language === 'es' ? '/es/' : '/';
@@ -129,7 +130,7 @@ ${label(t.items)}
 <tr><td class="receipt-pad" style="padding:23px 36px;border-top:1px solid ${line}">
 <table ${table}><tr>
 ${receipt ? `<td class="receipt-column" width="50%" valign="top" style="padding:0 12px 0 0;overflow-wrap:anywhere;word-break:break-word">${label(t.customer)}
-<strong>${e(receipt.name)}</strong><br>${e(receipt.email)}<br>${e(receipt.phone)}</td>` : ''}
+<strong>${e(receipt.name)}</strong><br>${e(receipt.email)}${receipt.phone ? `<br>${e(receipt.phone)}` : ''}</td>` : ''}
 <td class="receipt-column" valign="top">${label(t.pickup)}<strong>${e(academy.label)}</strong><br>${e(academy.address)}</td>
 </tr></table>
 ${receipt?.notes ? `<div style="border-top:1px solid ${line};margin-top:20px;padding-top:16px;overflow-wrap:anywhere;word-break:break-word">${label(t.notes)}<p style="margin:0">${e(receipt.notes).replace(/\r\n?|\n/g, '<br>')}</p></div>` : ''}
@@ -150,7 +151,7 @@ ${e(academy.label)} · ${e(academy.address)}<br><a href="${e(origin + home)}" st
 <!--[if mso]></td></tr></table><![endif]-->`;
   const text = [heading, [greeting, intro].filter(Boolean).join('\n'), link, receipt && [reference, dateText, t.items,
     ...items.map(item => `${item.name} · ${item.unit} · ${item.total}`), `${t.total}: ${total}`, t.noCharge,
-    t.customer, receipt.name, receipt.email, receipt.phone].join('\n'),
+    t.customer, receipt.name, receipt.email, ...(receipt.phone ? [receipt.phone] : [])].join('\n'),
     [t.pickup, academy.label, academy.address].join('\n'),
     receipt?.notes && `${t.notes}:\n${receipt.notes.split(/\r\n?|\n/).map(note => `> ${note}`).join('\n')}`,
     [t.next, ...steps.map(([title, copy]) => `${title}\n${copy}`)].join('\n\n'),

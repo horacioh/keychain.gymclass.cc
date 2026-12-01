@@ -1,14 +1,15 @@
 import { formatPrice, products, type Language } from '../../src/config/products';
 import { receiptCopy, receiptOrigin, receiptResponsive, reservationReceiptContent, escapeReceiptHtml,
-  type ReservationReceipt } from '../../src/config/reservation-receipt';
+  type ReceiptSummary, type ReservationReceipt } from '../../src/config/reservation-receipt';
 import type { ReservationInput } from '../../src/config/reservations';
 import { isLoopback } from './reservation-security';
 import type { Env } from './http';
 
-export function renderCustomerEmail(language: Language, order: ReservationReceipt, link?: string, reminder = false) {
+export function renderCustomerEmail(language: Language, order: ReceiptSummary & Partial<Pick<ReservationReceipt, 'phone' | 'notes'>>, link?: string, reminder = false) {
   const t = receiptCopy[language];
   const subject = link ? (reminder ? t.reminder : t.subject) : t.confirmedSubject;
-  const { html, text } = reservationReceiptContent(language, link ? 'received' : 'confirmed', order, link, receiptOrigin);
+  const receipt = link ? { ...order, phone: undefined, notes: undefined } : order;
+  const { html, text } = reservationReceiptContent(language, link ? 'received' : 'confirmed', receipt, link, receiptOrigin);
   return { subject, text, html: `<!doctype html>
 <html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeReceiptHtml(subject)}</title><style>${receiptResponsive}</style></head>
@@ -22,7 +23,7 @@ export function canSendReservationEmail(env: Env, url: string) {
   return env.RESEND_API_KEY ? !!env.RESERVATION_FROM_EMAIL : isLoopback(new URL(url).hostname);
 }
 
-export async function sendReservationEmail(env: Env, recipient: string, language: Language, order: ReservationReceipt, link: string, key: string, reminder = false) {
+export async function sendReservationEmail(env: Env, recipient: string, language: Language, order: ReceiptSummary, link: string, key: string, reminder = false) {
   if (!canSendReservationEmail(env, link)) throw new Error('Reservation email not configured');
   if (!env.RESEND_API_KEY) {
     console.info(`[reservations:local] Confirmation link: ${link}`);
