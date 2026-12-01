@@ -10,15 +10,15 @@ const compareAt = getCompareAtPrice(product.id);
 <div class="product-actions flex flex-wrap items-center justify-between gap-2" data-product-controls>
   <p class="product-price flex flex-wrap items-baseline gap-x-2">
     {isBundle(product.id) && (
-      <span class="text-[var(--muted)] font-normal" data-compare-at hidden={compareAt === null}>
+      <span class="text-[var(--muted)] font-normal" hidden={compareAt === null}>
         <span class="sr-only">{t.separatePrice} </span><del>{compareAt !== null ? formatPrice(compareAt, language) : ''}</del>
       </span>
     )}
-    <span data-unit-price>{formatPrice(product.unitPrice, language)}</span>
+    <span>{formatPrice(product.unitPrice, language)}</span>
   </p>
   <div class="stepper inline-flex items-center" role="group" aria-label={product.name[language]}>
-    <button type="button" data-step="-1" aria-label={`${t.decrement}: ${product.name[language]}`} disabled>−</button>
-    <output data-quantity aria-live="polite">0</output>
-    <button type="button" data-step="1" aria-label={`${t.increment}: ${product.name[language]}`}>+</button>
+    <button type="button" data-step="-1" aria-label={`${t.decrement}: ${product.name[language]}`} disabled hidden>−</button>
+    <output data-quantity aria-live="polite" hidden>0</output>
+    <button type="button" data-step="1" data-reserve-label={`${t.reserve}: ${product.name[language]}`} data-increment-label={`${t.increment}: ${product.name[language]}`} aria-label={`${t.reserve}: ${product.name[language]}`}><span data-first-item>{t.reserve}</span><span data-more-items hidden>+</span></button>
   </div>
 </div>

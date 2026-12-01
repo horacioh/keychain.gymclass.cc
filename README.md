@@ -1,50 +1,47 @@
 # BJJ Keychain
 
-A bilingual Astro storefront for 3D-printed BJJ belt keychains, with Stripe-hosted Checkout through a Cloudflare Pages Function. No Stripe SDK or database is required.
+Bilingual Astro storefront for 3D-printed BJJ belt keychains. Visitors reserve items without paying; the operator contacts them to confirm availability, delivery and payment separately.
 
 ## Local development
 
 ```sh
 bun install
-bun run build
+PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA bun run build
 cp .dev.vars.example .dev.vars
-npx wrangler pages dev dist
+bunx wrangler d1 migrations apply RESERVATIONS_DB --local
+bunx wrangler pages dev dist
 ```
 
-Use `bun run dev` to work on the static storefront without the checkout function. Run `bun run check` for type checking and `bun run test` for checkout tests. Keep `.dev.vars` untracked; set real secrets only in your local environment or Cloudflare’s bindings.
+Open the local storefront on localhost or visit `/admin/` with the local `ADMIN_PASSWORD`. The template values and the [Cloudflare Turnstile test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) are only for local testing. Without a Resend key, the local Wrangler console prints the confirmation link; a non-local deployment never logs the link. Keep `.dev.vars` untracked. `bun run dev` serves the Astro pages without the reservation API. Run `bun run check` and `bun run test`.
 
-## Stripe setup
+Edit the prices in cents in `src/config/products.ts`. The bundle comparison is calculated from the prices of individual kits. The API calculates totals from the catalog and saves a price snapshot with each reservation.
 
-1. In Stripe test mode, create six individual products (white, blue, purple, brown, standard black, instructor black) and two five-belt bundle products: each includes white, blue, purple, and brown, plus either standard black or instructor black.
-2. Give each product an active one-time EUR price and set it as the product's **default price**. The site uses the Product IDs (`prod_…`) in `src/config/products.ts`. For a different catalog, override them with the `STRIPE_PRODUCT_*` bindings listed in `.dev.vars.example`. The previous `STRIPE_PRICE_*` bindings are no longer used.
-3. Set `STRIPE_SECRET_KEY` to the secret key for the same catalog and mode as those Product IDs. Use a test key for local and preview environments.
-4. To change a price, create a new one-time EUR price in Stripe and set it as the product's default. No site edit, webhook or redeploy is needed.
+## Cloudflare Pages setup
 
-The storefront starts with static fallback prices (€9 per standard belt, €11 for instructor black, €39 for the standard bundle, and €40 for the instructor bundle) and loads Stripe prices through `/api/prices`. A complete catalog is cached for five minutes. Each bundle shows the sum of its individual belt prices crossed out if that sum exceeds the bundle price. Checkout always checks the current Stripe defaults, and if a displayed price is stale, it updates the cart and asks the buyer to review it before starting payment.
+1. In `src/config/legal.ts`, fill the operator placeholders in both languages: legal name, contact address, tax/registration ID if applicable, and support email. Verify the privacy contact and legal copy before publishing.
+2. Create D1 with `bunx wrangler d1 create keychain-reservations`. Replace the zero `database_id` in `wrangler.toml` with the returned UUID. Keep binding `RESERVATIONS_DB`.
+3. Apply the migration before deploying: `bunx wrangler d1 migrations apply RESERVATIONS_DB --remote`. Keep preview data isolated with a separate D1 database and password.
+4. In the `keychain-gymclass` Pages project's **Settings → Variables and Secrets**, set:
+   - Build: `PUBLIC_TURNSTILE_SITE_KEY`, the production widget's site key. Add the storefront hostname to the widget.
+   - Runtime secrets: a strong `ADMIN_PASSWORD`, the widget's `TURNSTILE_SECRET_KEY`, an independent random `RESERVATION_SIGNING_SECRET` (at least 32 bytes), and `RESEND_API_KEY` for a verified sending domain.
+   - Runtime variable: `RESERVATION_FROM_EMAIL`, the verified sender address or `BJJ Keychain <reservas@example.test>` with a real verified domain. Rotating the signing secret invalidates outstanding links.
+5. Use the repository root as build root, `bun run build` as the build command, and `dist` as the output directory. Keep `functions/` at the repository root. Verify email delivery with the configured sender before opening reservations.
 
-Checkout offers free hand delivery at the academy or €5 shipping to peninsular Spain. Stripe collects a phone number and a Spanish shipping address whichever option is picked. The country filter accepts all Spanish addresses; verify that the destination is in peninsular Spain before capturing an order with shipping.
+At `/admin/` you can review reservations, change their status after email verification, and mark them as ordered from the supplier. The supplier totals default to confirmed reservations not yet ordered and never include unverified or cancelled reservations. **Copiar desglose** copies kit totals, piece totals and the breakdown for each reservation code without contact details. Edit kit piece counts in `src/config/kit-pieces.ts`.
 
-Checkout explicitly disables Stripe Managed Payments for this session (`managed_payments[enabled]=false`) because Managed Payments does not support the shipping address collection used here.
+## Reservation reminders and new links
 
-## Reviewing an order
+A customer can request another link from their verification page, even after expiration. In admin, **Caducadas** shows unverified reservations with expired links; **Reenviar enlace** sends a replacement. Both share a limit of one request every 5 minutes and three in any 24 hours per reservation. Each replacement is for the same reservation and invalidates the previous link. Unverified reservations remain excluded from supplier totals.
 
-Stripe authorizes payment at checkout; it does not capture payment automatically. Find the payment in the Stripe Dashboard and check the items and delivery details:
+Deploy the separate **keychain-reservation-reminders** Worker after applying `0003_reservation_reminders.sql` to Pages' D1 database:
 
-- **Accept:** click **Capture** to charge the authorized payment and fulfil the order.
-- **Reject:** click **Cancel** (sometimes **Cancel payment**) to release the authorization without charging the customer.
+1. In `workers/reminders/wrangler.toml`, use the same real D1 UUID as Pages and set `STOREFRONT_ORIGIN` to the public storefront if it differs from the configured domain. The cron runs hourly (`0 * * * *` UTC) and sends one reminder with a fresh link for reservations still unverified after 24 hours. The Worker has no public route.
+2. Set `RESERVATION_SIGNING_SECRET` (exactly the same as Pages), `RESEND_API_KEY`, and `RESERVATION_FROM_EMAIL` on the Worker with `bunx wrangler secret put <NAME> --config workers/reminders/wrangler.toml`.
+3. Deploy with `bunx wrangler deploy --config workers/reminders/wrangler.toml`. Check the Worker logs to verify reminder delivery. Use a separate Worker and D1 binding for any preview deployment.
 
-An authorization may appear as a pending hold on the customer’s account. Stripe shows its expiration on the payment; review orders before the hold expires. The thank-you page is a customer-facing acknowledgement, not proof of payment or a replacement for checking the Dashboard.
-
-## Deploy to Cloudflare Pages
-
-Use the `keychain-gymclass` Pages project for the `horacioh/keychain.gymclass.cc` GitHub repository. Use the project root as the build root, `bun run build` as the build command, and `dist` as the output directory. Keep the root `functions/` directory beside that output so Pages includes the checkout function. For a manual deploy, build locally and run `npx wrangler pages deploy dist` from the project root.
-
-Add `STRIPE_SECRET_KEY` and any product ID overrides in the Pages project’s **Settings → Variables and Secrets**. Set preview and production independently, using live-mode Stripe products and the live key only in production. Attach `keychain.gymclass.cc` under **Custom domains** and verify a full Stripe test-mode checkout before switching production to live mode.
-
-To require agreement to the terms at Stripe Checkout, set the terms of service URL in the Stripe Dashboard’s public details first, then set the Pages runtime variable `STRIPE_REQUIRE_TERMS=true`. Leave the variable unset until the URL is configured; Stripe rejects the Checkout Session otherwise.
+To test locally, use the same absolute `--persist-to` path for the local migrations, Pages and the Worker. Start `bunx wrangler dev --config workers/reminders/wrangler.toml --test-scheduled --persist-to <local-d1-path> --port 8793 --var STOREFRONT_ORIGIN:http://127.0.0.1:8788 --var RESERVATION_SIGNING_SECRET:change-this-local-only-signing-secret`, matching your Pages origin and local signing secret. With an unverified reservation at least 24 hours old, call `curl http://127.0.0.1:8793/__scheduled`. Without a local Resend key, the Worker logs the link instead of sending email.
 
 ## OpenPanel analytics
 
-- Set `PUBLIC_OPENPANEL_CLIENT_ID` at **build time** to the OpenPanel web client ID. For a direct upload, provide it when running `bun run build`; Cloudflare Pages runtime bindings do not set it for an already-built site. Allow the storefront origin in the OpenPanel web client settings. Omit this variable to disable browser analytics. A web client secret is not needed and must not enter the browser build.
-- Set `OPENPANEL_CLIENT_ID` (backend client ID) and `OPENPANEL_CLIENT_SECRET` (backend client secret) as **Pages Functions runtime** bindings. Store the secret as encrypted. Both values are required for the background checkout event. Leave these bindings unset in environments that should not send checkout data.
-- The API base URL defaults to `https://openpanelapi.hhg.app`. Override it with `PUBLIC_OPENPANEL_API_URL` at **build time** for browser events and `OPENPANEL_API_URL` at **Pages Functions runtime** for checkout events. Use the API base URL, including any proxy prefix, but omit `/track`.
+- Set `PUBLIC_OPENPANEL_CLIENT_ID` at build time to the web client ID, if desired. Allow the storefront origin in the OpenPanel web client settings. A client secret is not needed.
+- The default API base URL is `https://openpanelapi.hhg.app`. Override it with `PUBLIC_OPENPANEL_API_URL` at build time, omitting `/track`.

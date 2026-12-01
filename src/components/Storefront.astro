@@ -5,7 +5,7 @@ import ProductGallery from './ProductGallery.astro';
 import { copy, productDescriptions } from '../config/copy';
 import { productSlides } from '../config/gallery';
 import { legalPath } from '../config/legal';
-import { formatPrice, isBundle, products, type Language } from '../config/products';
+import { formatPrice, isBundle, products, SHIPPING_PRICE, type Language } from '../config/products';
 
 interface Props { language: Language }
 const { language } = Astro.props;
@@ -30,9 +30,13 @@ const t = copy[language];
       <div class="shop-grid" data-store
         data-language={language}
         data-pending={t.pending}
-        data-checkout={t.checkout}
-        data-error={t.checkoutError}
+        data-error={t.reservationError}
+        data-postcode-error={t.postcodeError}
+        data-challenge-error={t.challengeError}
+        data-rate-limit-error={t.rateLimitError}
+        data-key-conflict-error={t.keyConflictError}
         data-price-changed={t.priceChanged}
+        data-thanks-url={`${t.home}thanks/`}
       >
         <div class="products">
           {products.map((product) => {
@@ -69,7 +73,7 @@ const t = copy[language];
             );
           })}
         </div>
-        <aside class="order" aria-labelledby="order-title">
+        <aside class="order" id="reservation" aria-labelledby="order-title">
           <div class="cart">
             <h2 id="order-title">{t.cartTitle}</h2>
             <p class="cart-empty" data-empty>{t.empty}</p>
@@ -78,18 +82,61 @@ const t = copy[language];
               <span>{t.total}</span>
               <output data-total aria-live="polite">{formatPrice(0, language)}</output>
             </div>
-            <button class="button button-dark checkout" type="button" data-checkout-button disabled>
-              <span data-checkout-label>{t.checkout}</span><span aria-hidden="true">↗</span>
+            <button class="button button-dark w-full" type="button" data-reserve-button aria-haspopup="dialog" aria-controls="reservation-form" disabled>
+              {t.reserve}<span aria-hidden="true">↗</span>
             </button>
-            <p class="checkout-error" data-checkout-error role="alert" hidden></p>
             <p class="cart-charge">{t.charge}</p>
-            <p class="cart-charge"><a class="underline underline-offset-2" href={legalPath(language, 'terms')}>{t.reviewTerms}</a></p>
           </div>
           <div class="delivery">
             <h3>{t.deliveryTitle}</h3>
             <p>{t.delivery}</p>
           </div>
         </aside>
+        <a class="button button-dark mobile-cart" href="#reservation" data-mobile-cart hidden>{t.cartTitle}<span data-mobile-total></span></a>
+        <dialog class="reservation-dialog" id="reservation-form" aria-labelledby="reservation-heading" aria-describedby="reservation-charge" data-reservation-dialog>
+          <header class="flex items-start justify-between gap-4">
+            <h2 id="reservation-heading">{t.form.title}</h2>
+            <button class="reservation-close" type="button" data-close-reservation aria-label={t.form.close}>×</button>
+          </header>
+          <p id="reservation-charge">{t.charge}</p>
+          <ul class="cart-items" data-reservation-items></ul>
+          <form method="post" data-reservation-form>
+            <fieldset class="grid gap-3" data-reservation-details>
+              <label>{t.form.name}<input name="name" autocomplete="name" maxlength="120" required autofocus /></label>
+              <div class="reservation-fields">
+                <label>{t.form.email}<input name="email" type="email" autocomplete="email" maxlength="254" required /></label>
+                <label>{t.form.phone}<input name="phone" type="tel" autocomplete="tel" maxlength="30" required /></label>
+              </div>
+              <label>{t.form.delivery}
+                <select name="delivery" autocomplete="off">
+                  <option value="pickup">{t.form.pickup}</option>
+                  <option value="shipping">{t.form.shipping} ({formatPrice(SHIPPING_PRICE, language)})</option>
+                </select>
+              </label>
+              <fieldset class="reservation-address" data-shipping-address hidden disabled>
+                <label>{t.form.address}<input name="street" autocomplete="street-address" maxlength="200" required /></label>
+                <div class="reservation-fields">
+                  <label>{t.form.postalCode}<input name="postalCode" autocomplete="postal-code" inputmode="numeric" pattern="[0-9]{5}" minlength="5" maxlength="5" required /></label>
+                  <label>{t.form.city}<input name="city" autocomplete="address-level2" maxlength="100" required /></label>
+                </div>
+              </fieldset>
+              <label>{t.form.notes}<textarea name="notes" rows="2" maxlength="1000"></textarea></label>
+            </fieldset>
+            <div class="cart-total flex items-center justify-between gap-4">
+              <span>{t.form.total}</span><output data-reservation-total aria-live="polite"></output>
+            </div>
+            <div data-reservation-challenge></div>
+            <p class="reservation-error" data-challenge-error role="status" hidden>{t.challengeError}</p>
+            <p class="reservation-error" data-reservation-error role="alert" hidden></p>
+            <button class="button button-dark w-full" type="submit" data-submit-reservation>
+              <span data-submit-label>{t.form.submit}</span><span aria-hidden="true">↗</span>
+            </button>
+            <p class="text-sm flex flex-wrap gap-x-4">
+              <a class="underline underline-offset-2" href={legalPath(language, 'terms')} target="_blank" rel="noopener">{t.reviewTerms}</a>
+              <a class="underline underline-offset-2" href={legalPath(language, 'privacy')} target="_blank" rel="noopener">{t.privacyLink}</a>
+            </p>
+          </form>
+        </dialog>
       </div>
     </section>
 
@@ -108,33 +155,39 @@ const t = copy[language];
 </Site>
 
 <script>
+  import { createActor } from 'xstate';
   import { setupProductDrawer } from './product-drawer';
+  import { renderReservationChallenge } from './reservation-challenge';
   import { trackOpenPanel } from '../config/openpanel-web';
-  import { formatPrice, getCompareAtPrice, getFallbackPrice, MAX_QUANTITY, products, type Language, type ProductId } from '../config/products';
+  import { formatPrice, MAX_QUANTITY, products, SHIPPING_PRICE, type Language, type ProductId } from '../config/products';
+  import { reservationSubmitMachine } from '../config/reservation-submit';
 
   const trackAnalytics = import.meta.env.PUBLIC_OPENPANEL_CLIENT_ID ? trackOpenPanel : undefined;
 
   const store = document.querySelector<HTMLElement>('[data-store]')!;
   const language = store.dataset.language as Language;
-  const checkout = store.querySelector<HTMLButtonElement>('[data-checkout-button]')!;
-  const label = store.querySelector<HTMLElement>('[data-checkout-label]')!;
-  const error = store.querySelector<HTMLElement>('[data-checkout-error]')!;
+  const reserve = store.querySelector<HTMLButtonElement>('[data-reserve-button]')!;
+  const dialog = store.querySelector<HTMLDialogElement>('[data-reservation-dialog]')!;
+  const form = dialog.querySelector<HTMLFormElement>('[data-reservation-form]')!;
+  const details = form.querySelector<HTMLFieldSetElement>('[data-reservation-details]')!;
+  const submit = dialog.querySelector<HTMLButtonElement>('[data-submit-reservation]')!;
+  const close = dialog.querySelector<HTMLButtonElement>('[data-close-reservation]')!;
+  const label = dialog.querySelector<HTMLElement>('[data-submit-label]')!;
+  const submitLabel = label.textContent ?? '';
+  const error = dialog.querySelector<HTMLElement>('[data-reservation-error]')!;
+  const challenge = dialog.querySelector<HTMLElement>('[data-reservation-challenge]')!;
+  const challengeError = dialog.querySelector<HTMLElement>('[data-challenge-error]')!;
+  const delivery = form.elements.namedItem('delivery') as HTMLSelectElement;
+  const address = dialog.querySelector<HTMLFieldSetElement>('[data-shipping-address]')!;
+  const reservationTotal = dialog.querySelector<HTMLOutputElement>('[data-reservation-total]')!;
+  const reservationItems = dialog.querySelector<HTMLUListElement>('[data-reservation-items]')!;
+  const mobileCart = store.querySelector<HTMLAnchorElement>('[data-mobile-cart]')!;
+  const mobileTotal = mobileCart.querySelector<HTMLElement>('[data-mobile-total]')!;
   const empty = store.querySelector<HTMLElement>('[data-empty]')!;
   const list = store.querySelector<HTMLUListElement>('[data-cart-items]')!;
   const total = store.querySelector<HTMLOutputElement>('[data-total]')!;
   const storageKey = 'bjj-keychain-cart';
   const cart = new Map<ProductId, number>();
-  const prices = new Map<ProductId, number>();
-  const priceFor = (id: ProductId) => prices.get(id) ?? getFallbackPrice(id);
-
-  function updatePrices(values: unknown, preserveExisting = false) {
-    if (!values || typeof values !== 'object') return;
-    for (const { id } of products) {
-      if (preserveExisting && prices.has(id)) continue;
-      const amount = (values as Record<string, unknown>)[id];
-      if (typeof amount === 'number' && Number.isSafeInteger(amount) && amount >= 0) prices.set(id, amount);
-    }
-  }
 
   try {
     const saved: Record<string, unknown> | null = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null');
@@ -181,29 +234,78 @@ const t = copy[language];
     return {
       product,
       controls: Array.from(card.querySelectorAll('[data-product-controls]'), controls => ({
-        unitPrice: controls.querySelector<HTMLElement>('[data-unit-price]')!,
-        compareAt: controls.querySelector<HTMLElement>('[data-compare-at]'),
         decrement: controls.querySelector<HTMLButtonElement>('[data-step="-1"]')!,
         increment: controls.querySelector<HTMLButtonElement>('[data-step="1"]')!,
         quantity: controls.querySelector<HTMLOutputElement>('[data-quantity]')!,
+        first: controls.querySelector<HTMLElement>('[data-first-item]')!,
+        more: controls.querySelector<HTMLElement>('[data-more-items]')!,
       })),
     };
   });
 
-  let pending = false;
+  let challengeToken = '';
+  let challengeLoading = false;
+  let resetChallenge: (() => void) | undefined;
+  const actor = createActor(reservationSubmitMachine(async (payload, key) => {
+    const response = await fetch('/api/reservations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+      body: JSON.stringify(payload),
+    });
+    if (response.status !== 201) {
+      const result = await response.json().catch(() => null);
+      throw new Error(result?.error ?? 'unavailable');
+    }
+  }));
+  const isPending = () => actor.getSnapshot().matches('submitting');
+  const errorMessages: Record<string, string | undefined> = {
+    postcode: store.dataset.postcodeError,
+    price_changed: store.dataset.priceChanged,
+    challenge: store.dataset.challengeError,
+    rate_limit: store.dataset.rateLimitError,
+    key_conflict: store.dataset.keyConflictError,
+  };
+  async function openChallenge() {
+    if (resetChallenge || challengeLoading) return;
+    const siteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY?.trim();
+    if (!siteKey) { challengeError.hidden = false; return; }
+    challengeLoading = true;
+    try {
+      resetChallenge = await renderReservationChallenge(challenge, siteKey, language, token => {
+        challengeToken = token;
+        challengeError.hidden = true;
+        render();
+      }, () => {
+        challengeToken = '';
+        challengeError.hidden = false;
+        render();
+      });
+    } catch {
+      challengeError.hidden = false;
+    } finally {
+      challengeLoading = false;
+    }
+  }
+
+  let subtotal = 0;
+  function renderDelivery() {
+    const shipping = delivery.value === 'shipping';
+    address.disabled = address.hidden = !shipping;
+    reservationTotal.value = formatPrice(subtotal + (shipping ? SHIPPING_PRICE : 0), language);
+  }
+
   function render() {
-    let amount = 0;
+    const pending = isPending();
+    subtotal = 0;
     list.replaceChildren();
+    reservationItems.replaceChildren();
     for (const { product, controls } of cards) {
       const qty = cart.get(product.id) ?? 0;
-      const cents = priceFor(product.id);
-      for (const { unitPrice, compareAt, decrement, increment, quantity } of controls) {
-        unitPrice.textContent = formatPrice(cents, language);
-        if (compareAt) {
-          const separate = getCompareAtPrice(product.id, priceFor);
-          compareAt.hidden = separate === null;
-          compareAt.querySelector('del')!.textContent = separate === null ? '' : formatPrice(separate, language);
-        }
+      const cents = product.unitPrice;
+      for (const { decrement, increment, quantity, first, more } of controls) {
+        first.hidden = qty > 0;
+        quantity.hidden = more.hidden = decrement.hidden = qty === 0;
+        increment.setAttribute('aria-label', (qty ? increment.dataset.incrementLabel : increment.dataset.reserveLabel)!);
         quantity.value = String(qty);
         decrement.disabled = pending || qty === 0;
         increment.disabled = pending || qty === MAX_QUANTITY;
@@ -216,13 +318,20 @@ const t = copy[language];
       price.textContent = formatPrice(qty * cents, language);
       line.append(productLabel, price);
       list.append(line);
-      amount += qty * cents;
+      reservationItems.append(line.cloneNode(true));
+      subtotal += qty * cents;
     }
     empty.hidden = cart.size > 0;
     list.hidden = cart.size === 0;
-    total.value = formatPrice(amount, language);
-    checkout.disabled = pending || !cart.size;
-    label.textContent = (pending ? store.dataset.pending : store.dataset.checkout) ?? '';
+    total.value = formatPrice(subtotal, language);
+    mobileCart.hidden = !cart.size;
+    mobileTotal.textContent = total.value;
+    reserve.disabled = pending || !cart.size;
+    close.disabled = pending;
+    details.disabled = pending;
+    submit.disabled = pending || !challengeToken;
+    label.textContent = pending ? store.dataset.pending ?? '' : submitLabel;
+    renderDelivery();
   }
 
   function change(id: ProductId, delta: number) {
@@ -236,7 +345,7 @@ const t = copy[language];
     } catch {
       // The current page can still keep the order in memory.
     }
-    error.hidden = true;
+    if (actor.getSnapshot().matches('error')) actor.send({ type: 'EDIT' });
     render();
   }
 
@@ -247,60 +356,54 @@ const t = copy[language];
     }
   }
 
-  checkout.addEventListener('click', async () => {
-    if (pending || !cart.size) return;
-    pending = true;
+  reserve.addEventListener('click', () => {
     trackAnalytics?.('checkout_started', { product_count: cart.size, locale: language });
-    error.hidden = true;
+    dialog.showModal();
+    void openChallenge();
+  });
+  close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('cancel', event => { if (isPending()) event.preventDefault(); });
+  mobileCart.addEventListener('click', event => {
+    event.preventDefault();
+    reserve.click();
+  });
+  delivery.addEventListener('change', renderDelivery);
+  const editAttempt = () => { if (actor.getSnapshot().matches('error')) actor.send({ type: 'EDIT' }); };
+  form.addEventListener('input', editAttempt);
+  delivery.addEventListener('change', editAttempt);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (isPending() || !cart.size || !challengeToken) return;
+    const fields = Object.fromEntries(new FormData(form));
+    actor.send({ type: 'SUBMIT', payload: {
+      ...fields, language, turnstileToken: challengeToken,
+      total: subtotal + (fields.delivery === 'shipping' ? SHIPPING_PRICE : 0),
+      items: products.flatMap(({ id }) => {
+        const qty = cart.get(id);
+        return qty ? [{ id, qty }] : [];
+      }),
+    } });
+  });
+
+  actor.subscribe(snapshot => {
+    const code = snapshot.context.error;
+    error.hidden = !code;
+    if (snapshot.matches('error') && code) {
+      error.textContent = errorMessages[code] ?? store.dataset.error ?? '';
+      challengeToken = '';
+      resetChallenge?.();
+    }
+    if (snapshot.matches('awaitingEmail')) {
+      cart.clear();
+      try { sessionStorage.removeItem(storageKey); } catch {}
+      form.reset();
+      dialog.close();
+      window.location.assign(store.dataset.thanksUrl!);
+    }
     render();
-    try {
-      const response = await fetch('/api/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          language,
-          items: products.flatMap(({ id }) => {
-            const qty = cart.get(id);
-            return qty ? [{ id, qty, unitAmount: priceFor(id) }] : [];
-          }),
-        }),
-      });
-      if (response.status === 409) {
-        const { prices: current } = await response.json();
-        updatePrices(current);
-        error.textContent = store.dataset.priceChanged ?? '';
-        error.hidden = false;
-        pending = false;
-        render();
-        return;
-      }
-      if (!response.ok) throw new Error('Checkout request failed');
-      const { url } = await response.json();
-      if (typeof url !== 'string') throw new Error('Missing checkout URL');
-      window.location.assign(url);
-    } catch {
-      error.textContent = store.dataset.error ?? '';
-      error.hidden = false;
-      pending = false;
-      render();
-    }
   });
-
   window.addEventListener('pageshow', (event) => {
-    if (event.persisted) { pending = false; render(); }
+    if (event.persisted && actor.getSnapshot().matches('awaitingEmail')) window.location.reload();
   });
-  render();
-
-  async function loadPrices() {
-    try {
-      const response = await fetch('/api/prices');
-      if (!response.ok) return;
-      const values: unknown = await response.json();
-      updatePrices(values, true);
-      render();
-    } catch {
-      // Keep the static prices if the catalog is unavailable.
-    }
-  }
-  void loadPrices();
+  actor.start();
 </script>

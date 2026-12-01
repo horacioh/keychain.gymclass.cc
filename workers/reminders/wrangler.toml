@@ -1,0 +1,17 @@
+name = "keychain-reservation-reminders"
+main = "index.ts"
+compatibility_date = "2026-01-01"
+workers_dev = false
+preview_urls = false
+
+[vars]
+STOREFRONT_ORIGIN = "https://keychain.gymclass.cc"
+
+[triggers]
+crons = ["0 * * * *"]
+
+[[d1_databases]]
+binding = "RESERVATIONS_DB"
+database_name = "keychain-reservations"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "../../migrations"
