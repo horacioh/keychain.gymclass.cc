@@ -226,13 +226,13 @@ def rig():
             ring_rows = [(8, red, .17), (8, red, .17), (8, white, .17)]
             if instructor:
                 ring_rows.append((3, white, .34))
-            radius, spacing, first_row, row_step = .405, 1.03, .96, 1.13
+            spacing, first_row, row_step = 1.11, .96, 1.13
         else:
             ring_rows = [(6, black, .194), (6, black, .194), (5, white, .194)]
-            radius, spacing, first_row, row_step = .5, 1.32, .29, 1.35
+            spacing, first_row, row_step = 1.32, .29, 1.35
         for row, (count, color, thickness) in enumerate(ring_rows):
             for i in range(count):
-                piece = annulus("Interchangeable rank ring", .75 * radius, radius, thickness, color)
+                piece = annulus("Interchangeable rank ring", .375, .5, thickness, color)
                 piece.location = ((i - (count - 1) / 2) * spacing, first_row - row * row_step, .009)
 
     bpy.ops.mesh.primitive_plane_add(size=200)
@@ -300,7 +300,7 @@ def stage(view, variant="regular"):
         pose(Vector((-.42, 0, .36)), eye, 6.75, (horizontal, vertical))
     elif view == "exploded":
         exploded(variant)
-        pose((0, .01, 0), (0, 0, 1), 9.6 if variant == "instructor" else 9,
+        pose((0, .01, 0), (0, 0, 1), 9 if variant == "regular" else 9.6,
              (Vector((1, 0, 0)), Vector((0, 1, 0))))
     elif view == "stripes":
         for i in range(5):
