@@ -9,6 +9,9 @@ interface StoredAttempt {
   id: number;
   email: string;
   language: Language;
+  items: string;
+  subtotal: number;
+  shipping: number;
   payload_hash: string;
   email_sent_at: string | null;
   verification_expires_at: number;
@@ -27,7 +30,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   try {
     const now = Math.floor(Date.now() / 1000);
     const hash = await payloadHash(body);
-    const readAttempt = () => db.prepare(`SELECT id, email, language, payload_hash, email_sent_at, verification_expires_at
+    const readAttempt = () => db.prepare(`SELECT id, email, language, items, subtotal, shipping, payload_hash, email_sent_at, verification_expires_at
       FROM reservations WHERE idempotency_key = ?`).bind(key).first<StoredAttempt>();
     let attempt = await readAttempt();
     if (!attempt) {
@@ -46,7 +49,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
             subtotal, shipping, idempotency_key, payload_hash, verification_expires_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(idempotency_key) DO NOTHING
-          RETURNING id, email, language, payload_hash, email_sent_at, verification_expires_at
+          RETURNING id, email, language, items, subtotal, shipping, payload_hash, email_sent_at, verification_expires_at
         `).bind(language, name, email, phone, delivery, street, postalCode, city, notes, JSON.stringify(items),
           subtotal, shipping, key, hash, now + VERIFICATION_TTL).first<StoredAttempt>();
         if (created) {
@@ -62,7 +65,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     if (!attempt.email_sent_at) {
       const token = await createConfirmationToken(key, attempt.verification_expires_at, secret);
       try {
-        await sendReservationEmail(env, attempt.email, attempt.language, confirmationLink(request.url, attempt.language, token), key);
+        await sendReservationEmail(env, attempt.email, attempt.language, attempt, confirmationLink(request.url, attempt.language, token), key);
         await db.prepare(`UPDATE reservations SET email_sent_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`).bind(attempt.id).run();
       } catch {
         if (!(await readAttempt())?.email_sent_at) throw new Error('Unable to deliver confirmation');

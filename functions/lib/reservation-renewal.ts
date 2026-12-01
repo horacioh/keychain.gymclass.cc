@@ -13,6 +13,9 @@ type RenewalRow = {
   idempotency_key: string;
   language: Language;
   email: string;
+  items: string;
+  subtotal: number;
+  shipping: number;
   verification_expires_at: number;
   reminder_link_expires_at: number | null;
 };
@@ -27,7 +30,7 @@ export async function renewReservationLink(env: Env, origin: string, target: Tar
   const eligible = reminder
     ? 'AND reminder_sent_at IS NULL AND created_at <= ?'
     : 'AND (resend_third_at IS NULL OR resend_third_at <= ?)';
-  const row = await db.prepare(`SELECT id, idempotency_key, language, email, verification_expires_at, reminder_link_expires_at
+  const row = await db.prepare(`SELECT id, idempotency_key, language, email, items, subtotal, shipping, verification_expires_at, reminder_link_expires_at
     FROM reservations WHERE ${lookup} = ? AND status = 'sin_verificar' AND idempotency_key IS NOT NULL`)
     .bind(value).first<RenewalRow>();
   if (!row) return null;
@@ -47,7 +50,7 @@ export async function renewReservationLink(env: Env, origin: string, target: Tar
   try {
     const token = await createConfirmationToken(row.idempotency_key, expires, secret);
     const mailKey = reminder ? `${row.idempotency_key}/reminder` : `${row.idempotency_key}/renewal/${expires}`;
-    await sendReservationEmail(env, row.email, row.language, confirmationLink(origin, row.language, token), mailKey, reminder);
+    await sendReservationEmail(env, row.email, row.language, row, confirmationLink(origin, row.language, token), mailKey, reminder);
   } catch (error) {
     await db.prepare(`UPDATE reservations SET verification_expires_at = ?
       WHERE id = ? AND status = 'sin_verificar' AND verification_expires_at = ? AND last_link_renewal_at = ?`)

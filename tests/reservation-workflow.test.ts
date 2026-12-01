@@ -88,6 +88,13 @@ test('requires a valid challenge and persists one row for concurrent same-key su
     mailKey = idempotency;
     expect(mail.text).toContain('Circle Academy');
     link = mail.text.match(/https:\/\/[^\n ]+/)?.[0];
+    expect(mail.text).toContain('Verifica tu reserva en 48 horas');
+    expect(mail.text).toContain('Te confirmaremos el pedido por correo');
+    expect(mail.text).toContain('1 × Cinturón blanco');
+    expect(mail.html).toContain(link.replace('&', '&amp;'));
+    expect(mail.html).toContain('Carrer de Ferrer de Blanes');
+    expect(mail.html).toContain('mailto:reservas@gymclass.cc');
+    expect(mail.html).toContain('mailto:pedidos@gymclass.cc');
     return Response.json({ id: 'test-mail' });
   });
   await withFetch(replace, async () => {
@@ -327,19 +334,37 @@ test('enforces the same lifecycle on the admin API and UI', async () => {
   expect(adminStatusOptions('confirmado')).toEqual(['confirmado', 'entregado', 'cancelado']);
   expect(adminStatusOptions('entregado')).toEqual(['entregado']);
   const { db, sql } = database();
-  const env = { RESERVATIONS_DB: db, ADMIN_PASSWORD: 'test-admin-only' };
+  const env = { ...mailEnv, RESERVATIONS_DB: db };
+  const background: Promise<unknown>[] = [];
   const post = (body: unknown, cookie?: string) => {
     const headers = new Headers({ 'Content-Type': 'application/json', Origin: url });
     if (cookie) headers.set('Cookie', cookie);
     const request = new Request(url + '/api/admin', { method: 'POST', headers, body: JSON.stringify(body) });
-    return adminPost({ request, env } as unknown as Parameters<typeof adminPost>[0]);
+    return adminPost({
+      request, env, waitUntil: (promise: Promise<unknown>) => background.push(promise),
+    } as unknown as Parameters<typeof adminPost>[0]);
   };
   const login = await post({ action: 'login', password: env.ADMIN_PASSWORD });
   expect(login.status).toBe(200);
   const cookie = login.headers.get('Set-Cookie')!.split(';')[0];
   const change = (status: string) => post({ action: 'update', id: 1, status }, cookie);
   expect((await change('entregado')).status).toBe(409);
-  expect((await change('confirmado')).status).toBe(200);
+  const send = mock(async (_input: string, _init: RequestInit) => new Response(null, { status: 500 }));
+  await withFetch(send, async () => {
+    expect((await change('confirmado')).status).toBe(200);
+    expect((await change('confirmado')).status).toBe(200);
+    await Promise.all(background);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(sql.query('SELECT status FROM reservations WHERE id = 1').get()).toEqual({ status: 'confirmado' });
+  });
+  const [, init] = send.mock.calls[0];
+  const mail = JSON.parse(String(init.body));
+  expect(mail.to).toEqual(['legacy@example.test']);
+  expect(mail.subject).toBe('Your BJJ Keychain order is confirmed');
+  expect(mail.text).toContain('when they’re ready');
+  expect(mail.html).toContain('Circle Academy');
+  expect(mail.html).not.toContain('Verify my reservation');
+  expect(new Headers(init.headers).get('Idempotency-Key')).toBe('order-confirmed/1');
   expect((await change('pendiente')).status).toBe(409);
   expect((await change('entregado')).status).toBe(200);
   expect((await change('cancelado')).status).toBe(409);
