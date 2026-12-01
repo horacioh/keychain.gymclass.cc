@@ -50,9 +50,11 @@ test('keeps contact fields on one line without removing line breaks from notes',
 test.each([
   ['other', '+81 90-1234-5678', '+819012345678'],
   ['other', '+61 412 345 678', '+61412345678'],
+  ['other', '+61 (0) 412 345 678', '+61412345678'],
   ['+34', '+52 (55) 1234 5678', '+525512345678'],
   ['+34', '+44 (0)7700 900123', '+447700900123'],
   ['+34', '+39 06 6982 0000', '+390669820000'],
+  ['+34', '+39 (0)6 6982 0000', '+390669820000'],
   ['other', '+1234567', '+1234567'],
   ['other', '+123456789012345', '+123456789012345'],
 ])('accepts international numbers with selection %s and input %s', (phoneCode, phone, expected) => {

@@ -21,6 +21,12 @@ export function normalizePhone(code: unknown, number: unknown) {
   const raw = number.trim();
   const digits = raw.replace(/[^+0-9]/g, '');
   if (digits.startsWith('+')) {
+    const marker = raw.match(/^(\+[1-9][0-9]{0,2})[\s\p{Pd}]*\(0\)/u);
+    if (marker && marker[1] !== '+39') {
+      const national = raw.slice(marker[0].length).replace(/\D/g, '');
+      const international = marker[1] + national;
+      return /^\+[1-9][0-9]{6,14}$/.test(international) ? international : null;
+    }
     const trunkCode = trunkZeroCodes.find(prefix => digits.startsWith(prefix));
     const international = trunkCode ? trunkCode + digits.slice(trunkCode.length).replace(/^0/, '') : digits;
     return /^\+[1-9][0-9]{6,14}$/.test(international) ? international : null;
