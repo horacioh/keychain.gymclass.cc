@@ -1,4 +1,5 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
+import type { ReservationReceipt } from '../../src/config/reservation-receipt';
 import { flagPossibleDuplicates, type Reservation } from '../../src/config/reservations';
 import { adminStatusOptions, statuses, type Status } from '../../src/config/reservation-status';
 import { createSession, endSession, isAuthenticated, passwordMatches, registerLoginAttempt } from '../lib/admin';
@@ -60,9 +61,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     }
     const updated = await db.prepare(`UPDATE reservations SET status = coalesce(?, status),
       supplier_ordered = coalesce(?, supplier_ordered) WHERE id = ? AND status = ?
-      RETURNING id, email, language, items, subtotal, shipping`)
+      RETURNING id, created_at, name, email, phone, notes, language, items, subtotal, shipping`)
       .bind(status ?? null, supplierOrdered === undefined ? null : Number(supplierOrdered), id, row.status)
-      .first<Pick<ReservationRow, 'id' | 'email' | 'language' | 'items' | 'subtotal' | 'shipping'>>();
+      .first<ReservationReceipt & Pick<ReservationRow, 'language'>>();
     if (!updated) return json({ error: 'stale_status' }, 409);
     if (status === 'confirmado' && row.status !== 'confirmado') {
       waitUntil(sendOrderConfirmedEmail(env, updated.email, updated.language, updated).catch(() => {

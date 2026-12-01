@@ -6,9 +6,11 @@ import { onRequestPost as adminPost } from '../functions/api/admin';
 import { onRequestGet as openConfirmation, onRequestPost as confirm } from '../functions/api/confirm-reservation';
 import { onRequestPost as reserve } from '../functions/api/reservations';
 import type { Env } from '../functions/lib/http';
+import { renderCustomerEmail } from '../functions/lib/reservation-mail';
 import { renewReservationLink, sendDueReservationReminders } from '../functions/lib/reservation-renewal';
 import { checkConfirmationToken, createConfirmationToken, registerReservationAttempt, verifyTurnstile } from '../functions/lib/reservation-security';
 import { isReservationExpired } from '../src/config/reservations';
+import { reservationReceiptContent } from '../src/config/reservation-receipt';
 import { adminStatusOptions, verifyEmailStatus } from '../src/config/reservation-status';
 import { reservationSubmitMachine } from '../src/config/reservation-submit';
 
@@ -89,8 +91,8 @@ test('requires a valid challenge and persists one row for concurrent same-key su
     expect(mail.text).toContain('Circle Academy');
     link = mail.text.match(/https:\/\/[^\n ]+/)?.[0];
     expect(mail.text).toContain('Verifica tu reserva en 48 horas');
-    expect(mail.text).toContain('Te confirmaremos el pedido por correo');
-    expect(mail.text).toContain('1 × Cinturón blanco');
+    expect(mail.text).toContain('Recibirás la confirmación por correo');
+    expect(mail.text).toContain('Cinturón blanco · 1 × 8');
     expect(mail.html).toContain(link.replace('&', '&amp;'));
     expect(mail.html).toContain('Carrer de Ferrer de Blanes');
     expect(mail.html).toContain('mailto:reservas@gymclass.cc');
@@ -103,7 +105,12 @@ test('requires a valid challenge and persists one row for concurrent same-key su
     const [a, b] = await Promise.all([reserveWith(reservationRequest()), reserveWith(reservationRequest())]);
     expect(a.status).toBe(201);
     expect(b.status).toBe(201);
-    expect(await a.json()).toEqual(await b.json());
+    const saved = await a.json();
+    expect(saved).toEqual(await b.json());
+    expect(saved).toMatchObject({ ok: true, id: 2, receipt: {
+      id: 2, created_at: expect.any(String), name: 'Test Buyer <b>', email: reservation.email,
+      phone: '+34600123456', subtotal: 800, shipping: 0,
+    } });
     expect(sql.query('SELECT COUNT(*) AS count FROM reservations WHERE idempotency_key = ?').get(key)).toEqual({ count: 1 });
     expect(sql.query('SELECT status FROM reservations WHERE idempotency_key = ?').get(key)).toEqual({ status: 'sin_verificar' });
     expect((await reserveWith(reservationRequest({ ...reservation, notes: 'changed' } as typeof reservation))).status).toBe(409);
@@ -163,6 +170,39 @@ test('requires a valid challenge and persists one row for concurrent same-key su
   const expiredPath = (await click(expired)).headers.get('Location')!;
   expect(await (await landing(url + expiredPath)).text()).toContain('Enviarme otro enlace');
   sql.close();
+});
+
+test('shares the customer receipt between the emails and the confirmation page, and escapes customer content', () => {
+  const receipt = {
+    id: 42, created_at: '2026-12-01 20:15:00', name: 'Ana <script>', email: 'ana@example.test',
+    phone: '+34600123456', notes: 'Primera línea\n<img src=x>',
+    items: JSON.stringify([{ id: 'blue', qty: 2, unitPrice: 800 }]), subtotal: 1600, shipping: 0,
+  };
+  const link = 'https://keychains.example.test/api/confirm-reservation?token=preview&lang=es';
+  const mail = renderCustomerEmail('es', receipt, link, true);
+  const web = reservationReceiptContent('es', 'received', receipt);
+  const verified = reservationReceiptContent('es', 'verified');
+  expect(mail.subject).toMatch(/^Recordatorio:/);
+  expect(mail.html).toContain('https://keychain.gymclass.cc/receipt-images/blue.jpg');
+  expect(web.html).toContain('src="/belt-blue.webp"');
+  for (const { html, text } of [mail, web]) {
+    for (const phrase of ['Confirmación de reserva', 'Hola, Ana:', 'Reserva n.º #42', '1 de diciembre de 2026',
+      'Cinturón azul', 'Cliente', 'Recogida en mano', 'Total estimado', 'No se ha cobrado nada.']) {
+      expect(html).toContain(phrase);
+    }
+    expect(html).toContain('Ana &lt;script&gt;');
+    expect(html).toContain('Primera línea<br>&lt;img src=x&gt;');
+    expect(html).not.toContain('<img src=x>');
+    expect(text).toContain('> Primera línea\n> <img src=x>');
+  }
+  expect(verified.html).toContain('Correo verificado');
+  expect(verified.html).toContain('Circle Academy');
+  expect(verified.html).not.toContain('Verifica tu reserva en 48 horas');
+  expect(verified.html).not.toContain(receipt.email);
+  const confirmed = renderCustomerEmail('en', receipt);
+  expect(confirmed.html).toContain('Your order is confirmed');
+  expect(confirmed.html).not.toContain('Verify my reservation');
+  expect(confirmed.text).toContain('when it’s ready');
 });
 
 function seedUnverified(sql: Database, reservationKey: string, created: number, expires = created + 48 * 3600) {
@@ -361,7 +401,7 @@ test('enforces the same lifecycle on the admin API and UI', async () => {
   const mail = JSON.parse(String(init.body));
   expect(mail.to).toEqual(['legacy@example.test']);
   expect(mail.subject).toBe('Your BJJ Keychain order is confirmed');
-  expect(mail.text).toContain('when they’re ready');
+  expect(mail.text).toContain('when it’s ready');
   expect(mail.html).toContain('Circle Academy');
   expect(mail.html).not.toContain('Verify my reservation');
   expect(new Headers(init.headers).get('Idempotency-Key')).toBe('order-confirmed/1');

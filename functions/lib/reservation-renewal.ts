@@ -1,4 +1,5 @@
 import type { Language } from '../../src/config/products';
+import type { ReservationReceipt } from '../../src/config/reservation-receipt';
 import type { Env } from './http';
 import { canSendReservationEmail, sendReservationEmail } from './reservation-mail';
 import { confirmationLink, createConfirmationToken, VERIFICATION_TTL } from './reservation-security';
@@ -8,14 +9,9 @@ const DAY = 24 * 60 * 60;
 const REMINDER_BATCH_SIZE = 12;
 
 type Target = { key: string } | { id: number };
-type RenewalRow = {
-  id: number;
+type RenewalRow = ReservationReceipt & {
   idempotency_key: string;
   language: Language;
-  email: string;
-  items: string;
-  subtotal: number;
-  shipping: number;
   verification_expires_at: number;
   reminder_link_expires_at: number | null;
 };
@@ -30,7 +26,8 @@ export async function renewReservationLink(env: Env, origin: string, target: Tar
   const eligible = reminder
     ? 'AND reminder_sent_at IS NULL AND created_at <= ?'
     : 'AND (resend_third_at IS NULL OR resend_third_at <= ?)';
-  const row = await db.prepare(`SELECT id, idempotency_key, language, email, items, subtotal, shipping, verification_expires_at, reminder_link_expires_at
+  const row = await db.prepare(`SELECT id, idempotency_key, language, created_at, name, email, phone, notes, items, subtotal, shipping,
+    verification_expires_at, reminder_link_expires_at
     FROM reservations WHERE ${lookup} = ? AND status = 'sin_verificar' AND idempotency_key IS NOT NULL`)
     .bind(value).first<RenewalRow>();
   if (!row) return null;

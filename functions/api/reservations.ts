@@ -1,17 +1,13 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
 import type { Language } from '../../src/config/products';
+import type { ReservationReceipt } from '../../src/config/reservation-receipt';
 import { validateReservation } from '../../src/config/reservations';
 import { canSendReservationEmail, sendAdminReservationEmail, sendReservationEmail } from '../lib/reservation-mail';
 import { confirmationLink, createConfirmationToken, idempotencyKeyPattern, payloadHash, registerReservationAttempt, verifyTurnstile, VERIFICATION_TTL } from '../lib/reservation-security';
 import { json, readJson, type Env } from '../lib/http';
 
-interface StoredAttempt {
-  id: number;
-  email: string;
+interface StoredAttempt extends ReservationReceipt {
   language: Language;
-  items: string;
-  subtotal: number;
-  shipping: number;
   payload_hash: string;
   email_sent_at: string | null;
   verification_expires_at: number;
@@ -30,7 +26,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   try {
     const now = Math.floor(Date.now() / 1000);
     const hash = await payloadHash(body);
-    const readAttempt = () => db.prepare(`SELECT id, email, language, items, subtotal, shipping, payload_hash, email_sent_at, verification_expires_at
+    const readAttempt = () => db.prepare(`SELECT id, created_at, name, email, phone, notes, language, items, subtotal, shipping,
+      payload_hash, email_sent_at, verification_expires_at
       FROM reservations WHERE idempotency_key = ?`).bind(key).first<StoredAttempt>();
     let attempt = await readAttempt();
     if (!attempt) {
@@ -49,7 +46,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
             subtotal, shipping, idempotency_key, payload_hash, verification_expires_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(idempotency_key) DO NOTHING
-          RETURNING id, email, language, items, subtotal, shipping, payload_hash, email_sent_at, verification_expires_at
+          RETURNING id, created_at, name, email, phone, notes, language, items, subtotal, shipping,
+            payload_hash, email_sent_at, verification_expires_at
         `).bind(language, name, email, phone, delivery, street, postalCode, city, notes, JSON.stringify(items),
           subtotal, shipping, key, hash, now + VERIFICATION_TTL).first<StoredAttempt>();
         if (created) {
@@ -71,7 +69,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
         if (!(await readAttempt())?.email_sent_at) throw new Error('Unable to deliver confirmation');
       }
     }
-    return json({ ok: true, id: attempt.id }, 201);
+    const { id, created_at, name, email, phone, notes, items, subtotal, shipping } = attempt;
+    return json({ ok: true, id, receipt: { id, created_at, name, email, phone, notes, items, subtotal, shipping } }, 201);
   } catch {
     console.error('[reservations] Could not process the reservation.');
     return json({ error: 'unavailable' }, 503);

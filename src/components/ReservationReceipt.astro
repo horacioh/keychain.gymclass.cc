@@ -1,0 +1,32 @@
+---
+import { receiptResponsive, reservationReceiptContent, type ReceiptStage } from '../config/reservation-receipt';
+import type { Language } from '../config/products';
+
+interface Props { language: Language; stage: ReceiptStage }
+const { language, stage } = Astro.props;
+const { html } = reservationReceiptContent(language, stage);
+---
+<main class="reservation-receipt" data-receipt-language={stage === 'received' ? language : undefined} set:html={html} />
+<style is:inline set:html={receiptResponsive}></style>
+<style>
+  .reservation-receipt { padding: clamp(22px, 5vw, 58px) 12px; }
+  .reservation-receipt :global(a:hover) { text-decoration: underline !important; }
+</style>
+<script>
+  import { receiptStorageKey, reservationReceiptContent, type ReservationReceipt } from '../config/reservation-receipt';
+  import type { Language } from '../config/products';
+
+  const target = document.querySelector<HTMLElement>('[data-receipt-language]');
+  if (target) {
+    try {
+      const stored = sessionStorage.getItem(receiptStorageKey);
+      sessionStorage.removeItem(receiptStorageKey);
+      if (stored) {
+        const { receipt, created } = JSON.parse(stored) as { receipt: ReservationReceipt; created: number };
+        if (Date.now() - created < 60_000) {
+          target.innerHTML = reservationReceiptContent(target.dataset.receiptLanguage as Language, 'received', receipt).html;
+        }
+      }
+    } catch {}
+  }
+</script>
